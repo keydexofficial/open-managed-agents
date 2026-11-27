@@ -4,19 +4,23 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/nats-io/nats.go"
-	"github.com/riverqueue/river"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/nats-io/nats.go"
+	"github.com/redis/go-redis/v9"
+	"github.com/riverqueue/river"
 	adminapi "github.com/superduck-ai/open-managed-agents/internal/admin"
 	"github.com/superduck-ai/open-managed-agents/internal/agents"
 	"github.com/superduck-ai/open-managed-agents/internal/auth"
 	"github.com/superduck-ai/open-managed-agents/internal/batches"
 	"github.com/superduck-ai/open-managed-agents/internal/channels"
+	channelcontracts "github.com/superduck-ai/open-managed-agents/internal/channels/contracts"
+	"github.com/superduck-ai/open-managed-agents/internal/channels/feishu"
 	"github.com/superduck-ai/open-managed-agents/internal/codesessions"
 	"github.com/superduck-ai/open-managed-agents/internal/config"
 	"github.com/superduck-ai/open-managed-agents/internal/db"
@@ -26,6 +30,7 @@ import (
 	"github.com/superduck-ai/open-managed-agents/internal/files"
 	filestoreapi "github.com/superduck-ai/open-managed-agents/internal/filestore"
 	"github.com/superduck-ai/open-managed-agents/internal/httpapi"
+	"github.com/superduck-ai/open-managed-agents/internal/identities"
 	"github.com/superduck-ai/open-managed-agents/internal/ids"
 	"github.com/superduck-ai/open-managed-agents/internal/invitations"
 	"github.com/superduck-ai/open-managed-agents/internal/logging"
@@ -57,9 +62,6 @@ import (
 	workbenchapi "github.com/superduck-ai/open-managed-agents/internal/workbench"
 	"github.com/superduck-ai/open-managed-agents/internal/workerevents"
 	"github.com/superduck-ai/open-managed-agents/internal/workspaceaccess"
-
-	"github.com/go-chi/chi/v5"
-	"github.com/redis/go-redis/v9"
 )
 
 type Server struct {
@@ -92,6 +94,8 @@ type Server struct {
 	sessions             *sessionsapi.Handler
 	skills               *skillsapi.Handler
 	workspaceChannels    http.Handler
+	identities           *identities.Handler
+	channelService       *channels.Service
 	tunnels              *tunnelsapi.Handler
 	tunnelIngress        *tunnelsapi.IngressHandler
 	tunnelBroker         *tunnelsapi.Broker
@@ -181,8 +185,21 @@ func NewServer(deps ServerDeps) *Server {
 	codeSessionService.WithSessionSkills(filestoreService)
 	filestoreHandler := filestoreapi.NewHandler(deps.Config, filestoreService, componentLogger("filestore"))
 	channelLogger := componentLogger("channels")
-	agentChannels := channels.NewHandler(deps.Config.ChannelBridge, deps.DB, channelLogger, deps.VaultSecrets)
-	workspaceChannels := channels.NewWorkspaceHandler(deps.Config.ChannelBridge, deps.DB, channelLogger, deps.VaultSecrets)
+	channelService := channels.NewService(deps.Config, deps.DB, channelLogger, deps.VaultSecrets, channels.Dependencies{
+		Adapters:         map[string]channelcontracts.AdapterFactory{"feishu": feishu.New},
+		Registrar:        feishu.Registrar{},
+		TokenURL:         feishu.TokenURL,
+		ValidAppID:       feishu.ValidAppID,
+		CheckCredentials: feishu.MatchCredentials,
+	})
+	identityService := identities.NewService(deps.DB, componentLogger("identities"))
+	if deps.InvitationJobs != nil {
+		identityService.UseCleanupQueue(identities.NewRiverCleanup(deps.InvitationJobs))
+	}
+	channelService.UseIdentities(identityService)
+	identityHandler := identities.NewHandler(identityService, componentLogger("identities"))
+	agentChannels := channelService.AgentHandler()
+	workspaceChannels := channelService.WorkspaceHandler()
 	var oauthRefreshLease vaultsapi.OAuthRefreshLease
 	if deps.Redis != nil {
 		lease, err := vaultsapi.NewRedisOAuthRefreshLease(deps.Redis)
@@ -210,6 +227,7 @@ func NewServer(deps ServerDeps) *Server {
 		)),
 		agents:            agents.NewHandler(deps.DB, deps.Deployments, componentLogger("agents")).WithWebhooks(webhookEnqueuer).WithChannels(agentChannels),
 		workspaceChannels: workspaceChannels,
+		channelService:    channelService,
 		batch:             batches.NewHandler(deps.Config, deps.DB, deps.ObjectStore, componentLogger("batches")),
 		codeSessions:      codesessions.NewHandler(deps.Config, codeSessionService, deps.SandboxTimeoutExtender, codeSessionLogger).WithEnvOAuthProviders(envOAuthProviders).WithVaultSecrets(deps.VaultSecrets, oauthRefreshLease, webhookEnqueuer).WithBrainClaims(deps.BrainClaims).WithWebTools(deps.WebTools).WithTraceExporter(deps.TelemetryExporter).WithImageAttachments(deps.ObjectStore).WithToolCallNotifications(deps.ToolCallNotifications),
 		deployments:       deploymentsapi.NewHandler(deps.DB, deps.Deployments, deps.VaultSecrets, billingCalculator, componentLogger("deployments")),
@@ -220,12 +238,23 @@ func NewServer(deps ServerDeps) *Server {
 		memory:            memoryapi.NewHandler(deps.Config, deps.DB, deps.ObjectStore, componentLogger("memory")).WithWebhooks(webhookEnqueuer),
 		messages:          messagesapi.NewHandler(deps.DB, deps.VaultSecrets, codeSessionService, componentLogger("messages")).WithMetering(billingCalculator).WithFileStore(deps.ObjectStore),
 		models:            modelsapi.NewHandler(deps.DB),
-		sessions:          sessionsapi.NewHandler(deps.Config, deps.DB, codeSessionService, webhookEnqueuer, deps.SessionEventBus, deps.VaultSecrets, componentLogger("sessions")),
+		sessions:          sessionsapi.NewHandler(deps.Config, deps.DB, codeSessionService, webhookEnqueuer, deps.SessionEventBus, deps.VaultSecrets, componentLogger("sessions")).WithSessionAttachments(filestoreService).WithIdentityGate(identityService.AdmitExecution, identityService.ResolveConsoleSessionIdentity),
+		identities:        identityHandler,
 		skills:            skillsapi.NewHandler(deps.DB, deps.ObjectStore, componentLogger("skills")),
 		vaults:            vaultsapi.NewHandler(deps.Config, deps.DB, deps.VaultSecrets, webhookEnqueuer, componentLogger("vaults")).WithRefreshLease(oauthRefreshLease),
 		webhooks:          webhooksapi.NewHandler(deps.Config.Webhook, deps.DB, webhookLogger),
 		tunnelBroker:      deps.TunnelBroker,
 	}
+	channelService.WithSessionEvents(s.subscribeChannelEvents).WithSessionAttachments(s.putChannelAttachment)
+	channelService.WithIdentitySessionCreator(func(ctx context.Context, apiKey string, payload []byte, binding db.InsertSessionIdentityParams) (string, error) {
+		principal, err := s.channelPrincipal(ctx, apiKey)
+		if err != nil {
+			return "", err
+		}
+		return s.sessions.CreateChannelSession(ctx, principal, payload, binding)
+	})
+	s.codeSessions.WithOAuthCredentials(s.sessions.WaitForOAuthCredential)
+	channelService.WithOAuthProviders(envOAuthProviders, s.startChannelMCPOAuth)
 	if deps.SandboxLifecycle != nil {
 		s.sessions.WithSandboxReclaimer(deps.SandboxLifecycle)
 	}
@@ -288,6 +317,10 @@ func (s *Server) handleReadiness(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.router.ServeHTTP(w, r)
+}
+
+func (s *Server) RegisterSessionTitleWorker(workers *river.Workers, client *river.Client[*sql.Tx]) {
+	s.sessions.RegisterTitleWorker(workers, client)
 }
 
 func notFound(w http.ResponseWriter, r *http.Request) {
@@ -356,6 +389,8 @@ func (s *Server) registerPlatformConsoleRoutes(
 	})
 	router.Get("/oauth/vault/success", s.handlePlatformMCPVaultAuthCallback)
 	router.Get("/oauth/vault/env-success", s.handleEnvOAuthVaultAuthCallback)
+	router.Get("/oauth/channels/{channel_id}/pairing/{input_id}", s.handleChannelOAuthStart)
+	router.Get("/oauth/channels/{channel_id}/sessions/{session_id}/requests/{request_id}", s.handleChannelOAuthStart)
 	router.Group(func(r chi.Router) {
 		r.Use(s.platformAuthMiddleware)
 		r.Route("/api/organizations/{orgUuid}", func(r chi.Router) {
@@ -396,6 +431,9 @@ func (s *Server) registerPlatformConsoleRoutes(
 			mcpServerHandler.RegisterRoutes(r)
 			s.files.RegisterConsoleRoutes(r)
 			evaluationHandler.RegisterRoutes(r)
+			if s.identities != nil {
+				s.identities.RegisterConsole(r)
+			}
 			r.With(s.skillConsoleScope).Mount("/workspaces/{workspaceId}/skills", s.skills.ConsoleRoutes())
 			if s.consoleTunnels != nil {
 				r.Mount("/workspaces/{workspaceId}/mcp_tunnels", s.consoleTunnels)
@@ -405,6 +443,18 @@ func (s *Server) registerPlatformConsoleRoutes(
 			s.files.RegisterPlatformRoutes(r)
 		})
 		r.Get("/web-api/sessions/{sessionId}/stream", s.handlePlatformWebSessionStream)
+	})
+}
+
+func platformSessionCSRF(next http.Handler) http.Handler {
+	protected := platformCSRFMiddleware(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		principal, _ := auth.PrincipalFromContext(r.Context())
+		if principal.CredentialType == auth.CredentialTypePlatformSession {
+			protected.ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -429,6 +479,9 @@ func (s *Server) registerAuthenticatedV1Routes(r chi.Router) {
 	r.Mount("/agents", s.agents)
 	if s.workspaceChannels != nil {
 		r.Mount("/channels", s.workspaceChannels)
+	}
+	if s.identities != nil {
+		s.identities.RegisterV1(r.With(platformSessionCSRF))
 	}
 	r.Mount("/deployment_runs", s.deploymentRuns)
 	r.Mount("/deployments", s.deployments)
@@ -537,20 +590,18 @@ func (s *Server) platformAuthMiddleware(next http.Handler) http.Handler {
 func (s *Server) optionalPlatformAuthMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		orgHeader := strings.TrimSpace(r.Header.Get("X-Organization-UUID"))
-		if auth.ExtractPlatformSessionKey(r) == "" {
-			if orgHeader != "" {
-				httpapi.WriteError(w, r, platformIdentityUnauthorized())
-				return
-			}
-			next.ServeHTTP(w, r)
-			return
+		query := r.URL.Query()
+		workspaceBootstrap := r.URL.Path == "/api/bootstrap" && query.Has("target_workspace_id")
+		scoped := orgHeader != "" || workspaceBootstrap
+		if workspaceBootstrap {
+			w.Header().Set("Cache-Control", "no-store")
 		}
 		session, err := s.loadPlatformSession(r)
 		if err != nil {
-			if err.Status == http.StatusUnauthorized {
+			if err.Status == http.StatusUnauthorized && auth.ExtractPlatformSessionKey(r) != "" {
 				clearPlatformSessionCookies(w)
 			}
-			if err.Status >= http.StatusInternalServerError || orgHeader != "" {
+			if err.Status >= http.StatusInternalServerError || scoped {
 				httpapi.WriteError(w, r, err)
 				return
 			}
@@ -558,9 +609,16 @@ func (s *Server) optionalPlatformAuthMiddleware(next http.Handler) http.Handler 
 			return
 		}
 		ctx := platformsession.WithSession(r.Context(), session)
-		if principal, scopeErr := s.resolvePlatformSessionPrincipal(r, session, orgHeader); scopeErr == nil {
+		var principal auth.Principal
+		var scopeErr *httpapi.Error
+		if workspaceBootstrap {
+			principal, scopeErr = s.workspaceBootstrapPrincipal(r, session, query.Get("target_workspace_id"))
+		} else {
+			principal, scopeErr = s.resolvePlatformSessionPrincipal(r, session, orgHeader)
+		}
+		if scopeErr == nil {
 			ctx = auth.WithPrincipal(ctx, principal)
-		} else if orgHeader != "" {
+		} else if scoped {
 			httpapi.WriteError(w, r, scopeErr)
 			return
 		}
@@ -700,4 +758,18 @@ func isEnvironmentWorkPath(path string) bool {
 
 func isEnvironmentCredentialPath(path string) bool {
 	return isEnvironmentWorkPath(path) || strings.HasPrefix(path, "/v1/sessions/") || path == "/v1/skills" || strings.HasPrefix(path, "/v1/skills/")
+}
+
+func (s *Server) StartChannels(ctx context.Context) {
+	if s == nil || s.channelService == nil {
+		return
+	}
+	s.channelService.Start(ctx)
+}
+
+func (s *Server) StopChannels() {
+	if s == nil || s.channelService == nil {
+		return
+	}
+	s.channelService.Stop()
 }

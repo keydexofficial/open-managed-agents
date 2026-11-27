@@ -297,7 +297,7 @@ func (s *Service) QueueRawPublicSessionEvents(ctx context.Context, codeSession d
 		}
 		batch.events = append(batch.events, prepared)
 	}
-	return s.db.WithLockedActiveCodeSession(ctx, codeSession.ExternalID, "", func(db.CodeSession) error {
+	return s.db.WithLockedActiveCodeSession(ctx, codeSession.ExternalID, "", nil, func(db.CodeSession) error {
 		return batch.publish(ctx)
 	})
 }
@@ -461,7 +461,7 @@ func prepareWorkerControlAction(payload json.RawMessage, meta EventMetadata) (pr
 	if err != nil {
 		return nil, errors.New("payload is an invalid control_request")
 	}
-	if controlRequest.Request.Subtype != "can_use_tool" {
+	if controlRequest.Request.Subtype != "can_use_tool" && controlRequest.Request.Subtype != "request_oauth" {
 		return preparedNoopAction{}, nil
 	}
 	return preparedControlAction{
@@ -605,6 +605,9 @@ func (s *Service) reconcileSubagentEvents(ctx context.Context, codeSessionID str
 }
 
 func (s *Service) publishSubagentInternalEvents(ctx context.Context, codeSession db.CodeSession) error {
+	if usesBrainClaimTransport(codeSession) {
+		return nil
+	}
 	threadByAgent, err := s.subagentThreadMappings(ctx, codeSession)
 	if err != nil || len(threadByAgent) == 0 {
 		return err

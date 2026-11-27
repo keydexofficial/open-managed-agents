@@ -53,7 +53,7 @@ Session SSE fanout 固定使用 Core NATS，不再提供 Redis Pub/Sub 实现或
 
 YAML 使用严格字段解析，未知字段、显式 `null`、类型错误和多文档输入均视为配置错误。加载器只把 YAML 字节解析成一次节点树：先按私有 YAML 输入类型检查节点树，再从同一棵树解码并与代码默认值合并，最后处理路径和跨字段校验。
 
-`auth.smtp` 可以完全省略，此时服务不发送邮件并接受任意非空验证码，同时记录安全警告。需要真实认证的部署必须完整配置 SMTP；部分配置会拒绝启动。SMTP 配置在加载边界修剪 `addr` 和 `username` 的首尾空白；`addr` 必须同时包含非空 host 和 port，`username` 必须是邮箱地址。密码保持 YAML 原值，不做静默修剪。
+`auth.smtp` 与同级的 `auth.feishu` 均可选，配置一种即启用一种，同时配置则并行发送验证码与邀请通知，不需要 type 或备用策略。两者都省略时服务不发送通知并接受任意非空验证码，同时记录安全警告。需要真实认证的部署至少完整配置一种；部分配置会拒绝启动。`auth.feishu` 只包含 `app_id` 和 `app_secret`，App ID 在加载边界修剪首尾空白，App Secret 保留 YAML 原值。SMTP 配置在加载边界修剪 `addr` 和 `username` 的首尾空白；`addr` 必须同时包含非空 host 和 port，`username` 必须是邮箱地址。密码保持 YAML 原值，不做静默修剪。
 
 需要区分“未配置”和“显式配置为 `false` 或空列表”的字段，在私有 YAML 输入类型中使用 `optional[T]`。输入模型解析完成后再转换为不含指针和 Optional 的运行时 `Config`。这样 presence 是字段类型的一部分，不依赖字符串路径集合；新增派生默认值时必须显式建模，并由 YAML 输入与运行时配置字段合同测试防止两种类型发生字段漂移。
 
@@ -118,7 +118,7 @@ Docker Compose 同样只挂载一份完整 YAML，不再通过 `.env` 插值业�
 
 1. 保留旧 `.env` 的安全备份，不要提交到 Git。
 2. 复制 `config/config.example.yaml`，迁移实际覆盖值，并将运行配置权限限制为部署用户可读。
-3. 使用 `CONFIG_FILE=/absolute/path/config.yaml go run .` 或等价部署命令验证新版本，再切换流量。
+3. 使用 `CONFIG_FILE=/absolute/path/config.yaml go run ./cmd/oma-server` 或等价部署命令验证新版本，再切换流量。
 4. 验证完成后从部署系统移除旧业务环境变量，避免形成两份看似有效的配置来源。
 
 需要回滚时，停止新版本，重新部署仍支持 `.env` 的旧二进制或镜像，并恢复升级前的环境变量与启动方式。仅删除 YAML 不能让当前版本回退到 `.env`。

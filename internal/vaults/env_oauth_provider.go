@@ -37,10 +37,16 @@ type EnvOAuthProviderSnapshot struct {
 	TokenEndpointEncoding   string
 	DefaultSecretName       string
 	DefaultAllowedHosts     []string
+	NetworkingType          string
 }
 
 type EnvOAuthProviderResolver interface {
 	ResolveEnvOAuthProvider(ctx context.Context, providerKey string) (EnvOAuthProviderSnapshot, error)
+}
+
+type EnvOAuthProviderDirectory interface {
+	EnvOAuthProviderResolver
+	ListProviders(ctx context.Context) ([]EnvOAuthProviderSnapshot, error)
 }
 
 func ParseEnvOAuthProviderKey(value string) (custom bool, id string, err error) {

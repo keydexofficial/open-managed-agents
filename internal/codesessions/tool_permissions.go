@@ -47,6 +47,9 @@ func (s *Service) handleToolPermissionRequest(ctx context.Context, codeSessionID
 	if s == nil {
 		return nil
 	}
+	if payload.Request.Subtype == "request_oauth" {
+		return s.handleOAuthRequest(ctx, codeSessionID, workerEpoch, payload, meta)
+	}
 	toolName := firstNonEmpty(payload.Request.ToolName, payload.ToolName)
 	threadID := workerOutputSessionThreadID(payload)
 	if payload.Request.AgentID != "" {
@@ -429,7 +432,7 @@ func (s *Service) queueControlResponseForToolConfirmation(ctx context.Context, c
 		if err != nil {
 			return false, err
 		}
-		return true, s.publishControlResponse(ctx, codeSession.ExternalID, codeSession.CurrentWorkerEpoch, ack, "self-hosted-tool-confirmation", "external-confirmation:"+event.ExternalID, "")
+		return true, s.publishControlResponse(ctx, codeSession.ExternalID, codeSession.CurrentWorkerEpoch, ack, "self-hosted-tool-confirmation", "external-confirmation:"+event.ExternalID, "", false)
 	}
 	denyMessage := stringField(payload, "deny_message")
 	sessionThreadID := firstNonEmpty(toolPermissionSessionThreadID(payload), request.SessionThreadID)
@@ -521,6 +524,14 @@ func (s *Service) queueControlResponseForCustomToolResult(ctx context.Context, c
 	if request.EventType != "agent.custom_tool_use" {
 		return false, nil
 	}
+	if request.ToolName == "RequestOAuth" {
+		if err := s.sink.ProcessCodeSessionInputs(ctx, codeSession, codeSession.CurrentWorkerEpoch, []string{event.ExternalID}); err != nil {
+			return true, err
+		}
+	}
+	if sandboxOAuthRequest(request) {
+		return true, s.publishToolHandoff(ctx, codeSession, request.PublicEventID, true, func(db.CodeSession) error { return nil })
+	}
 	if payload.IsError && len(payload.Content) == 0 {
 		payload.Content = []selfHostedToolContent{{Type: "text", Text: "User declined to answer."}}
 	}
@@ -596,7 +607,7 @@ func (s *Service) sendToolDecision(ctx context.Context, codeSessionID string, wo
 	if inputEventID != "" {
 		completedToolID = request.PublicEventID
 	}
-	return s.publishControlResponse(ctx, codeSessionID, workerEpoch, payload, source, "control-response:"+request.RequestID, completedToolID)
+	return s.publishControlResponse(ctx, codeSessionID, workerEpoch, payload, source, "control-response:"+request.RequestID, completedToolID, request.ToolName == "RequestOAuth")
 }
 
 // controlResponseUUID preserves the UUIDv5 output previously produced with the
@@ -688,6 +699,9 @@ func toolCallPublicPayload(codeSessionID string, request toolPermissionRequest, 
 }
 
 func toolPermissionPublicIdentity(toolName string, identity toolIdentity) (string, string) {
+	if identity.Kind == "oauth" {
+		return "agent.custom_tool_use", "RequestOAuth"
+	}
 	if identity.Kind == "agent_toolset" && identity.ToolName == "ask_user_question" {
 		return "agent.custom_tool_use", "AskUserQuestion"
 	}

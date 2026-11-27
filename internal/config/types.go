@@ -11,14 +11,13 @@ const (
 	ObservabilityBackendOpenObserve = "openobserve"
 )
 
-type ChannelBridgeConfig struct {
-	URL   string `yaml:"url"`
-	Token string `yaml:"token"`
+type ChannelsConfig struct {
+	OMAURL string `yaml:"oma_url"`
 }
 
 type Config struct {
 	BrainImageAttachments  BrainImageAttachmentConfig `yaml:"brain_image_attachments"`
-	ChannelBridge          ChannelBridgeConfig        `yaml:"channel_bridge"`
+	Channels               ChannelsConfig             `yaml:"channels"`
 	LLMProviderPresetsFile string                     `yaml:"llm_provider_presets_file"`
 	WebTools               WebToolsConfig             `yaml:"web_tools"`
 	EnvironmentPackages    EnvironmentPackageConfig   `yaml:"environment_packages"`
@@ -169,7 +168,13 @@ type NATSConfig struct {
 type AuthConfig struct {
 	AllowedEmailDomains []string        `yaml:"allowed_email_domains"`
 	SMTP                EmailSMTPConfig `yaml:"smtp"`
+	Feishu              FeishuConfig    `yaml:"feishu"`
 	ConsoleURL          string          `yaml:"console_url"`
+}
+
+type FeishuConfig struct {
+	AppID     string `yaml:"app_id"`
+	AppSecret string `yaml:"app_secret"`
 }
 
 type EmailSMTPConfig struct {

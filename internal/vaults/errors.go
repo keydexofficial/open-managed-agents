@@ -31,6 +31,9 @@ var errEnvOAuthInjectionLocation = errors.New("auth.injection_location must enab
 
 // InjectionPublicMessage exposes the recovery action without leaking private causes.
 func InjectionPublicMessage(err error) string {
+	if errors.Is(err, ErrCredentialAuthorizationManaged) {
+		return ErrCredentialAuthorizationManaged.Error()
+	}
 	if errors.Is(err, ErrMCPOAuthReauthorizationRequired) {
 		return ErrMCPOAuthReauthorizationRequired.Error()
 	}
@@ -176,10 +179,6 @@ func invalidRequest(err error) error {
 
 func internalError(message string, cause error) error {
 	return apperr.New(apperr.Internal, message, cause)
-}
-
-func vaultBetaRequired() error {
-	return apperr.New(apperr.InvalidArgument, "Vaults API requires beta=true", nil)
 }
 
 func routeNotFound() error {
