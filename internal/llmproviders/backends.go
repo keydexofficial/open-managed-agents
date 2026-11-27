@@ -17,11 +17,10 @@ func ValidBackend(backend string) bool {
 }
 
 func (u Upstream) RequireBackend(backend string) error {
-	actual := u.APIBackend
-	if actual == "" {
-		actual = Messages
+	if u.APIBackend == "" {
+		return nil
 	}
-	if actual != backend {
+	if u.APIBackend != backend {
 		return ErrBackendMismatch
 	}
 	return nil

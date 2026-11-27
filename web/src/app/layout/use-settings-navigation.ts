@@ -40,10 +40,9 @@ export function useSettingsHistory(
   const itemHref = settingsItem(path)?.href;
   const settingsHref = useMemo(() => {
     const pages = visibleSettingsGroups(account, orgUuid).flatMap((group) => group.children);
-    const defaultPage = '/settings/llm';
+    const defaultPage = '/settings/appearance';
     const stored = readStoredPage(key, defaultPage);
-    const remembered =
-      itemHref || (stored === '/llm-models' || stored === '/settings/llm/organization' ? defaultPage : stored);
+    const remembered = itemHref || stored;
     return navigationHref(pages.some((page) => page.href === remembered) ? remembered : defaultPage, workspaceId);
   }, [account, orgUuid, key, itemHref, workspaceId]);
   useEffect(() => {

@@ -54,6 +54,9 @@ func administrationDatabase(t *testing.T) *db.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(database.Close)
+	if err := database.EnsureSharedTenancySchema(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if err := database.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}

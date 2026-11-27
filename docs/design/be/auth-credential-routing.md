@@ -1,5 +1,8 @@
 # `/v1/*` 认证路由：基于凭证而非 Host 头
 
+> 状态：2026-11-26 架构收敛后，OMA 控制台不再提供 `/settings/llm`、组织成员/工作区/资料、Workspace API keys、`/settings/profile`、Usage/Cost 与邀请页面；登录统一走 LangRouter SSO，API key 由 LangRouter dashboard 管理。本文保留历史记录，当前契约见 [external-identity-integration.md](../external-identity-integration.md)。
+
+
 > 目标：让 `/v1/*` 入口路由根据客户端实际携带的凭证类型（API key / session cookie）做分发，而不是依赖 Host 头猜测调用方身份，从而让反向代理和任意端口部署都能正确工作。
 
 ---

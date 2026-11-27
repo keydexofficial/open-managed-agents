@@ -83,7 +83,7 @@ function CreateAgentEditorLoading({
     <CreateAgentPageLayout workspaceId={workspaceId} busy={error ? undefined : true}>
       {noModels ? (
         <>
-          <LLMProviderRequired compact onConfigure={() => window.location.assign('/settings/llm')} />
+          <LLMProviderRequired compact />
           <div className="flex justify-end">
             <Button type="button" variant="outline" onClick={onClose}>
               {msg('common.cancel', 'Cancel')}

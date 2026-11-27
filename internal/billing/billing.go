@@ -21,8 +21,9 @@ const (
 	CurrencyUSD = "USD"
 
 	// CMA list prices for server tools and runtime, expressed in cents.
-	WebSearchCentsPerRequest = 1 // $10 per 1,000 searches
-	ActiveTimeCentsPerHour   = 8 // $0.08 per hour
+	WebSearchCentsPerRequest = 1  // $10 per 1,000 searches
+	ActiveTimeCentsPerHour   = 8  // $0.08 per hour
+	StorageCentsPerGiBMonth  = 20 // $0.20 per GiB-month (30-day month)
 
 )
 
@@ -219,6 +220,13 @@ func MeteringCents(webSearchRequests int64, activeSeconds float64) int64 {
 // against: model request costs stored on events plus runtime metering.
 func TotalListCostCents(modelCents, webSearchRequests int64, activeSeconds float64) int64 {
 	return modelCents + MeteringCents(webSearchRequests, activeSeconds)
+}
+
+func StorageCents(gibSeconds float64) int64 {
+	if gibSeconds <= 0 {
+		return 0
+	}
+	return int64(math.Round(gibSeconds / (30 * 24 * 60 * 60) * StorageCentsPerGiBMonth))
 }
 
 func (c *Calculator) UnpricedSnapshotModels(snapshot json.RawMessage) []string {

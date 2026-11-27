@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mapper namespace="SharedSeedMapper">
+    <select id="UpsertOrganization" resultType="sharedSeedRow">
+        WITH upsert AS (
+            INSERT INTO public."organization" (id, uuid, name, billing_email)
+            VALUES (#{params.ID}, #{params.UUID}, #{params.Name}, #{params.BillingEmail})
+            ON CONFLICT (id) DO UPDATE
+            SET name = EXCLUDED.name,
+                updated_at = NOW()
+            RETURNING id, uuid
+        )
+        SELECT id, uuid FROM upsert
+    </select>
+
+    <select id="UpsertProject" resultType="sharedSeedRow">
+        WITH upsert AS (
+            INSERT INTO public."project" (id, uuid, name, organization_id, mode)
+            VALUES (#{params.ID}, #{params.UUID}, #{params.Name}, #{params.OrganizationID}, 'credits')
+            ON CONFLICT (id) DO UPDATE
+            SET name = EXCLUDED.name,
+                updated_at = NOW()
+            RETURNING id, uuid
+        )
+        SELECT id, uuid FROM upsert
+    </select>
+
+    <update id="UpdateProjectName" result="exec">
+        UPDATE public."project"
+        SET name = #{params.Name},
+            updated_at = NOW()
+        WHERE id = #{params.ProjectID}
+    </update>
+
+    <select id="UpsertUser" resultType="sharedSeedRow">
+        WITH upsert AS (
+            INSERT INTO public."user" (id, uuid, email, name)
+            VALUES (#{params.ID}, #{params.UUID}, #{params.Email}, #{params.Name})
+            ON CONFLICT (email) DO UPDATE
+            SET name = EXCLUDED.name,
+                updated_at = NOW()
+            RETURNING id, uuid
+        )
+        SELECT id, uuid FROM upsert
+    </select>
+
+    <select id="UpsertMembership" resultType="sharedSeedRow">
+        WITH upsert AS (
+            INSERT INTO public."user_organization" (id, uuid, user_id, organization_id, role)
+            VALUES (#{params.ID}, gen_random_uuid(), #{params.UserID}, #{params.OrganizationID}, 'owner')
+            ON CONFLICT (id) DO UPDATE
+            SET role = 'owner',
+                updated_at = NOW()
+            RETURNING id, uuid
+        )
+        SELECT id, uuid FROM upsert
+    </select>
+
+    <insert id="EnsureOrganizationSettings" result="exec">
+        INSERT INTO organization_settings (organization_uuid, organization_id)
+        VALUES (#{params.OrganizationUUID}, #{params.OrganizationID})
+        ON CONFLICT (organization_uuid) DO NOTHING
+    </insert>
+
+    <insert id="EnsureWorkspaceSettings" result="exec">
+        INSERT INTO workspace_settings (project_uuid, project_id, organization_uuid, is_default)
+        VALUES (#{params.ProjectUUID}, #{params.ProjectID}, #{params.OrganizationUUID}, #{params.IsDefault})
+        ON CONFLICT (project_uuid) DO NOTHING
+    </insert>
+
+    <insert id="UpsertAPIKey" result="exec">
+        INSERT INTO public."api_key" (id, uuid, token, description, status, project_id, created_by)
+        VALUES (
+            #{params.ID},
+            gen_random_uuid(),
+            #{params.Token,sensitive=true},
+            #{params.Description},
+            'active',
+            #{params.ProjectID},
+            #{params.UserID}
+        )
+        ON CONFLICT (id) DO UPDATE
+        SET token = EXCLUDED.token,
+            description = EXCLUDED.description,
+            status = 'active',
+            updated_at = NOW()
+    </insert>
+</mapper>

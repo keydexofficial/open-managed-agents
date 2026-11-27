@@ -157,7 +157,7 @@ console.log(agent.id);
 just dev-init
 ```
 
-首次使用时，在生成的 `~/.oma-dev/model-providers.yaml` 中填写 Provider 凭证，再执行一次 `just dev-init`。该命令会准备依赖、hook、密钥、开发数据和当前 worktree 的隔离基础设施。
+首次使用时配置 `external_integration.gateway_base_url`（LangRouter gateway）；模型目录和调用由 LangRouter 提供，`dev-init` 不再创建 OMA provider。该命令会准备依赖、hook、密钥、开发数据和当前 worktree 的隔离基础设施。
 
 从仓库根目录打开 Herdr，在控制分屏中执行以下命令，同时启动后端、Brain 和 Web：
 

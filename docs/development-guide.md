@@ -1,5 +1,8 @@
 # 本地开发环境使用指南
 
+> 状态：2026-11-27 起 OMA 模型目录与调用统一走 LangRouter gateway；`dev-init` 不再读取 `model-providers.yaml`，也不创建 OMA `llm_providers`。下文中 provider 文件仅保留给显式 verify-be 真实模型场景，日常开发请在 `external_integration.gateway_base_url` 配置 LangRouter gateway。
+
+
 本指南用于在当前 checkout 或 worktree 中初始化开发数据，并通过 Herdr 在一个终端窗口中运行 oma-server、oma-brain-dsh 和 Web。对话运行使用 Brain 模式。
 
 LLM provider 定义和凭证在本机共享；运行配置、固定私钥、Vault KEK、环境身份和客户端 API key 按 worktree 隔离。首次只需填写一次共享 LLM 配置，后续 worktree 执行 `just dev-init` 即可准备环境。

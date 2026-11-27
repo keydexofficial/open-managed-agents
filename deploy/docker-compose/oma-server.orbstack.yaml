@@ -1,0 +1,67 @@
+# Local OrbStack template. Copy to oma-server.local.yaml; never commit the copy.
+# The vault KEK below is a placeholder and must be replaced for real data.
+
+env: dev
+
+server:
+  addr: :38080
+
+database:
+  url: postgresql://claude:123456@127.0.0.1:55433/claude_api?sslmode=disable
+  auto_migrate: true
+
+redis:
+  url: redis://127.0.0.1:56379
+
+nats:
+  url: nats://127.0.0.1:4222,nats://127.0.0.1:4223,nats://127.0.0.1:4224
+
+tunnel:
+  max_body_bytes: 16777216
+  public_base_url: http://localhost:38080
+
+storage:
+  type: s3
+  s3:
+    endpoint: http://127.0.0.1:9000
+    bucket: claude-files
+    region: us-east-1
+    access_key_id: minioadmin
+    secret_access_key: minioadmin
+    force_path_style: true
+
+e2b:
+  api_url: http://127.0.0.1:3099
+  sandbox_url: http://127.0.0.1:3099
+  api_key: "e2b_0000000000000000000000000000000000000000"
+  template: ghcr.io/superduck-ai/managed-agent-sandbox:latest
+
+vault:
+  master_key:
+    local:
+      version: 1
+      kek: "rFF/9K42dW9xtX3zvE3rm6HzJshGCVntS62F2884M78="
+
+code_session:
+  upstream_proxy_mitm_enabled: true
+  upstream_proxy_ca_key_file: /etc/open-managed-agents/secrets/upstream-proxy-ca-key.pem
+  sandbox_api_base_url: http://host.docker.internal:38080
+
+observability:
+  enabled: false
+  content_capture_enabled: true
+  otlp:
+    max_request_bytes: 16777216
+    forward_timeout: 8s
+  backend: openobserve
+  openobserve:
+    base_url: http://openobserve:5080
+    organization: oma
+    logs_stream: oma_dsh
+    ingestion:
+      username: root@example.com
+      password: "Complexpass#123"
+    query:
+      username: root@example.com
+      password: "Complexpass#123"
+      timeout: 15s

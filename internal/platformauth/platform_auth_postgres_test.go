@@ -109,6 +109,9 @@ func isolatedLoginDatabase(t *testing.T) *db.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(store.Close)
+	if err := store.EnsureSharedTenancySchema(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}

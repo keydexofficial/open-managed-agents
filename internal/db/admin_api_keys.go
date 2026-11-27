@@ -84,16 +84,14 @@ func (d *DB) ListAdminAPIKeysPage(ctx context.Context, params ListAdminAPIKeysPa
 }
 
 func (d *DB) UpdateAdminAPIKey(ctx context.Context, organizationUUID, externalID string, setName bool, name string, setStatus bool, status string) error {
-	mapper := NewAdminAPIKeyMapper(d.mapperDB)
-	rowsAffected, err := mapper.UpdateByExternalID(
-		ctx,
-		organizationUUID,
-		externalID,
-		setName,
-		name,
-		setStatus,
-		status,
-	)
+	rowsAffected, err := NewSharedAPIKeyMapper(d.mapperDB).UpdateByExternalID(ctx, sharedAPIKeyUpdateParams{
+		OrganizationUUID: organizationUUID,
+		ExternalID:       externalID,
+		SetName:          setName,
+		Name:             name,
+		SetStatus:        setStatus,
+		Status:           status,
+	})
 	if err != nil {
 		return err
 	}

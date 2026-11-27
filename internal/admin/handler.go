@@ -56,11 +56,8 @@ func NewHandler(cfg config.Config, database *db.DB, logger *slog.Logger) *Handle
 		r.Post("/{workspace_id}/archive", h.archiveWorkspace)
 		r.With(h.requireOrganizationAdmin).Get("/{workspace_id}/rate_limits", h.listWorkspaceRateLimits)
 		r.Route("/{workspace_id}/members", func(r chi.Router) {
-			r.Post("/", h.createWorkspaceMember)
 			r.Get("/", h.listWorkspaceMembers)
 			r.Get("/{user_id}", h.getWorkspaceMember)
-			r.Post("/{user_id}", h.updateWorkspaceMember)
-			r.Delete("/{user_id}", h.deleteWorkspaceMember)
 		})
 	})
 	router.With(h.requireOrganizationAdmin).Get("/rate_limits", h.listOrganizationRateLimits)
@@ -265,19 +262,6 @@ func (h *Handler) archiveWorkspace(w http.ResponseWriter, r *http.Request) {
 	h.respond(w, r, value, err)
 }
 
-func (h *Handler) createWorkspaceMember(w http.ResponseWriter, r *http.Request) {
-	var req createWorkspaceMemberRequest
-	if !decodeJSONBody(w, r, &req, false) {
-		return
-	}
-	principal, ok := h.principal(w, r)
-	if !ok {
-		return
-	}
-	value, err := h.service.CreateWorkspaceMember(r.Context(), principal, chi.URLParam(r, "workspace_id"), req)
-	h.respond(w, r, value, err)
-}
-
 func (h *Handler) getWorkspaceMember(w http.ResponseWriter, r *http.Request) {
 	principal, ok := h.principal(w, r)
 	if !ok {
@@ -297,28 +281,6 @@ func (h *Handler) listWorkspaceMembers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	value, err := h.service.ListWorkspaceMembers(r.Context(), principal, chi.URLParam(r, "workspace_id"), r.URL.Query().Get("after_id"), r.URL.Query().Get("before_id"), limit)
-	h.respond(w, r, value, err)
-}
-
-func (h *Handler) updateWorkspaceMember(w http.ResponseWriter, r *http.Request) {
-	var req updateWorkspaceMemberRequest
-	if !decodeJSONBody(w, r, &req, false) {
-		return
-	}
-	principal, ok := h.principal(w, r)
-	if !ok {
-		return
-	}
-	value, err := h.service.UpdateWorkspaceMember(r.Context(), principal, chi.URLParam(r, "workspace_id"), chi.URLParam(r, "user_id"), req)
-	h.respond(w, r, value, err)
-}
-
-func (h *Handler) deleteWorkspaceMember(w http.ResponseWriter, r *http.Request) {
-	principal, ok := h.principal(w, r)
-	if !ok {
-		return
-	}
-	value, err := h.service.DeleteWorkspaceMember(r.Context(), principal, chi.URLParam(r, "workspace_id"), chi.URLParam(r, "user_id"))
 	h.respond(w, r, value, err)
 }
 

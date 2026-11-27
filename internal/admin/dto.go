@@ -31,15 +31,6 @@ type updateWorkspaceRequest struct {
 	Tags          map[string]string     `json:"tags"`
 }
 
-type createWorkspaceMemberRequest struct {
-	UserID        string `json:"user_id"`
-	WorkspaceRole string `json:"workspace_role"`
-}
-
-type updateWorkspaceMemberRequest struct {
-	WorkspaceRole string `json:"workspace_role"`
-}
-
 type updateAPIKeyRequest struct {
 	Name   *string `json:"name"`
 	Status *string `json:"status"`

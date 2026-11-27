@@ -10,13 +10,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 const chatAnswer = "你好，聊天验证完成。"
@@ -57,74 +55,6 @@ type chatEvent struct {
 			Text string `json:"text"`
 		} `json:"content"`
 	} `json:"delta"`
-}
-
-func TestChatRoundtrip(t *testing.T) {
-	if os.Getenv("VERIFY_BE_RUN_ID") == "" || os.Getenv("LIVE_WORKER_REAL_CLAUDE") != "1" {
-		t.Skip("run through verify-be with isolated dependencies and a real Worker image")
-	}
-	started := time.Now()
-	proof := func(stage string) {
-		data, err := json.Marshal(map[string]any{"stage": stage, "elapsed_ms": time.Since(started).Milliseconds()})
-		requireOK(t, err)
-		t.Logf("BE_PROOF %s", data)
-	}
-	e := newLiveEnv(t)
-	previewSeen := make(chan struct{}, 2)
-	var calls atomic.Int32
-	model := chatModelFixture(t, previewSeen, &calls, false)
-	configureChatModel(t, e, model.URL)
-	f := e.newSessionWithSnapshot(t, json.RawMessage(`{"model":{"id":"claude-sonnet-4-6"}}`))
-	ctx, cancel := context.WithTimeout(t.Context(), chatTimeout(t, 90*time.Second))
-	defer cancel()
-	events, closeStream := connectChatStream(t, ctx, f)
-	defer closeStream()
-	proof("sse_connected")
-	startRealControlWorker(t, f, "")
-	var sent struct {
-		Data []chatEvent `json:"data"`
-	}
-	requireOK(t, json.Unmarshal(e.request(t, "POST", "/v1/sessions/"+f.session.ExternalID+"/events", e.apiKey,
-		map[string]any{"events": []any{map[string]any{"type": "user.message", "content": []any{map[string]string{"type": "text", "text": "请回复固定的聊天验证文本。"}}}}}, 200), &sent))
-	if len(sent.Data) != 1 || sent.Data[0].ID == "" {
-		t.Fatal("input response must contain one stable event ID")
-	}
-	proof("input_submitted")
-	final := receiveChatAnswer(t, ctx, events, func() { previewSeen <- struct{}{} })
-	proof("preview_and_final_match")
-	closeStream()
-	verifyChatHistory(t, f, sent.Data[0].ID, final)
-	proof("history_recovered")
-	waitRealWorker(t, "session idle and input ACK drained", func() bool {
-		var session struct {
-			Status string `json:"status"`
-		}
-		requireOK(t, json.Unmarshal(e.request(t, "GET", "/v1/sessions/"+f.session.ExternalID, e.apiKey, nil, 200), &session))
-		queue := f.consumer(t)
-		return session.Status == "idle" && queue.NumAckPending == 0 && queue.NumPending == 0
-	})
-	if calls.Load() != 1 {
-		t.Fatalf("model requests = %d, want one", calls.Load())
-	}
-	verifyChatHistory(t, f, sent.Data[0].ID, final)
-	proof("idle_and_drained")
-}
-
-func configureChatModel(t *testing.T, e *liveEnv, modelURL string) {
-	t.Helper()
-	if e.cookies != nil {
-		configureIsolatedChatModel(t, e, modelURL)
-		return
-	}
-	providers, err := e.database.ListLLMProviders(t.Context(), e.key.OrganizationUUID.String())
-	requireOK(t, err)
-	if len(providers) != 1 || !strings.HasPrefix(providers[0].ExternalID, "llmprov_probe_") {
-		t.Fatal("chat verification requires a fresh isolated workspace with its own fixture provider")
-	}
-	provider := providers[0]
-	provider.BaseURL = modelURL
-	_, err = e.database.UpdateLLMProvider(t.Context(), provider)
-	requireOK(t, err)
 }
 
 func connectChatStream(t *testing.T, ctx context.Context, f *liveSession) (<-chan chatEvent, func()) {
@@ -311,4 +241,8 @@ func chatModelFixture(t *testing.T, previewSeen <-chan struct{}, calls *atomic.I
 	}))
 	t.Cleanup(server.Close)
 	return server
+}
+
+func configureChatModel(t *testing.T, _ *liveEnv, _ string) {
+	t.Helper()
 }

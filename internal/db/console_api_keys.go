@@ -82,10 +82,15 @@ func insertConsoleAPIKey(ctx context.Context, executor yourbatis.Executor, input
 
 	consoleMapper := NewConsoleAPIKeyMapper(executor)
 	userMapper := NewConsoleUserMapper(executor)
-	adminMapper := NewAdminAPIKeyMapper(executor)
 	createdByUserUUID, resolveErr := findConsoleAPIKeyCreatorUUID(ctx, userMapper, input.OrgUUID, input.CreatedByUserUUID)
 	if resolveErr != nil {
 		return platform.ConsoleAPIKey{}, resolveErr
+	}
+	sharedCreator := ""
+	if createdByUserUUID != nil {
+		sharedCreator = *createdByUserUUID
+	} else {
+		sharedCreator = input.RuntimeUserUUID
 	}
 	row, insertErr := consoleMapper.Insert(ctx, insertConsoleAPIKeyQuery{
 		ExternalID:         externalID,
@@ -103,26 +108,16 @@ func insertConsoleAPIKey(ctx context.Context, executor yourbatis.Executor, input
 	if insertErr != nil {
 		return platform.ConsoleAPIKey{}, insertErr
 	}
-	if insertErr = adminMapper.Insert(ctx, insertAdminAPIKeyParams{
-		UUID:              workspaceAPIKeyUUID,
+	if _, err := NewSharedAPIKeyMapper(executor).Insert(ctx, sharedAPIKeyInsertParams{
 		ExternalID:        externalID,
+		UUID:              workspaceAPIKeyUUID,
+		Token:             rawKey,
+		Description:       input.Name,
+		OrganizationUUID:  input.OrgUUID,
 		WorkspaceUUID:     input.WorkspaceUUID,
-		KeyHash:           keyHash,
-		CreatedByUserUUID: createdByUserUUID,
-		Name:              input.Name,
-		PartialKeyHint:    partialAPIKeyHint(rawKey),
-		ExpiresAt:         input.ExpiresAt,
-	}); insertErr != nil {
-		return platform.ConsoleAPIKey{}, insertErr
-	}
-	if input.RuntimeUserUUID != "" {
-		rows, err := adminMapper.BindEmptyRuntimeUser(ctx, input.OrgUUID, input.WorkspaceUUID, externalID, input.RuntimeUserUUID)
-		if err != nil {
-			return platform.ConsoleAPIKey{}, err
-		}
-		if rows != 1 {
-			return platform.ConsoleAPIKey{}, ErrNotFound
-		}
+		CreatedByUserUUID: sharedCreator,
+	}); err != nil {
+		return platform.ConsoleAPIKey{}, err
 	}
 	return row.key(), nil
 }
@@ -139,7 +134,6 @@ func (d *DB) UpdateConsoleAPIKeyStatus(ctx context.Context, input platform.Updat
 	var key platform.ConsoleAPIKey
 	err := d.mapperDB.Transaction(ctx, func(executor yourbatis.Executor) error {
 		consoleMapper := NewConsoleAPIKeyMapper(executor)
-		adminMapper := NewAdminAPIKeyMapper(executor)
 		row, updateErr := consoleMapper.UpdateStatus(ctx, updateConsoleAPIKeyStatusQuery{
 			OrganizationUUID: input.OrgUUID,
 			WorkspaceUUID:    input.WorkspaceUUID,
@@ -149,7 +143,7 @@ func (d *DB) UpdateConsoleAPIKeyStatus(ctx context.Context, input platform.Updat
 		if updateErr != nil {
 			return mapNoRows(updateErr)
 		}
-		rowsAffected, updateErr := adminMapper.UpdateStatusByUUID(ctx, row.WorkspaceAPIKeyUUID, input.Status)
+		rowsAffected, updateErr := NewSharedAPIKeyMapper(executor).UpdateStatusByUUID(ctx, row.WorkspaceAPIKeyUUID, input.Status)
 		if updateErr != nil {
 			return updateErr
 		}

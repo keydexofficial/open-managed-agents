@@ -9,6 +9,7 @@ export type AuthContextValue = {
   account: AuthAccount | null;
   status: AuthStatus;
   csrfToken?: string;
+  externalLoginURL?: string;
   refresh: () => Promise<BootstrapResponse | undefined>;
   logout: () => Promise<void>;
 };

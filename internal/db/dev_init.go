@@ -2,11 +2,8 @@ package db
 
 import (
 	"context"
-	"database/sql"
-	"errors"
-	"time"
+	"uuid"
 
-	"github.com/superduck-ai/open-managed-agents/internal/platform"
 	"github.com/superduck-ai/yourbatis"
 )
 
@@ -17,93 +14,88 @@ type DevIdentity struct {
 	Workspaces       []AdminWorkspace
 }
 
+type DevAPIKey struct {
+	ExternalID  string
+	Token       string
+	Description string
+	ProjectID   string
+	UserID      string
+}
+
 func (d *DB) CreateDevIdentity(ctx context.Context, input DevIdentity) error {
 	return d.mapperDB.Transaction(ctx, func(executor yourbatis.Executor) error {
-		organizations := NewAdminOrganizationMapper(executor)
-		if _, err := organizations.FindByUUID(ctx, input.OrganizationUUID); errors.Is(err, sql.ErrNoRows) {
-			if err := organizations.Insert(ctx, input.OrganizationUUID, input.OrganizationName); err != nil {
-				return err
-			}
-		} else if err != nil {
-			return err
-		}
-		users := NewAdminUserMapper(executor)
-		user, err := users.FindByExternalID(ctx, input.OrganizationUUID, input.User.ExternalID)
-		if err == nil {
-			return createDevWorkspaces(ctx, executor, input, user.UUID)
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		userUUID, err := users.Insert(ctx, insertAdminUserParams{
-			ExternalID: input.User.ExternalID, OrganizationUUID: input.OrganizationUUID,
-			Email: input.User.Email, Name: input.User.Name, Role: input.User.Role,
+		seed := NewSharedSeedMapper(executor)
+		organization, err := seed.UpsertOrganization(ctx, sharedSeedOrganizationParams{
+			ID:           input.OrganizationUUID,
+			UUID:         input.OrganizationUUID,
+			Name:         input.OrganizationName,
+			BillingEmail: input.User.Email,
 		})
 		if err != nil {
 			return err
 		}
-		return createDevWorkspaces(ctx, executor, input, userUUID)
-	})
-}
-
-func createDevWorkspaces(ctx context.Context, executor yourbatis.Executor, input DevIdentity, userUUID string) error {
-	workspaces := NewAdminWorkspaceMapper(executor)
-	members := NewAdminWorkspaceMemberMapper(executor)
-	for _, workspace := range input.Workspaces {
-		existing, err := workspaces.FindByIdentifier(ctx, input.OrganizationUUID, workspace.ExternalID, workspace.UUID)
-		if err == nil {
-			if existing.UUID != workspace.UUID || existing.ArchivedAt != nil {
-				return ErrDuplicate
+		user, err := seed.UpsertUser(ctx, sharedSeedUserParams{
+			ID:    input.User.ExternalID,
+			UUID:  uuid.NewV4().String(),
+			Email: input.User.Email,
+			Name:  input.User.Name,
+		})
+		if err != nil {
+			return err
+		}
+		if _, err := seed.UpsertMembership(ctx, sharedSeedMembershipParams{
+			ID:             "dev_membership_" + organization.ID,
+			UserID:         user.ID,
+			OrganizationID: organization.ID,
+		}); err != nil {
+			return err
+		}
+		if err := seed.EnsureOrganizationSettings(ctx, sharedSeedOrganizationSettingsParams{
+			OrganizationUUID: organization.UUID,
+			OrganizationID:   organization.ID,
+		}); err != nil {
+			return err
+		}
+		for _, workspace := range input.Workspaces {
+			project, err := seed.UpsertProject(ctx, sharedSeedProjectParams{
+				ID:             workspace.ExternalID,
+				UUID:           workspace.UUID,
+				Name:           workspace.Name,
+				OrganizationID: organization.ID,
+			})
+			if err != nil {
+				return err
 			}
-			continue
+			if err := seed.EnsureWorkspaceSettings(ctx, sharedSeedWorkspaceSettingsParams{
+				ProjectUUID:      project.UUID,
+				ProjectID:        project.ID,
+				OrganizationUUID: organization.UUID,
+				IsDefault:        workspace.IsDefault,
+			}); err != nil {
+				return err
+			}
 		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		if _, err := workspaces.Insert(ctx, workspaceInsertParams(workspace)); err != nil {
-			return err
-		}
-		if workspace.IsDefault {
-			continue
-		}
-		if _, err := members.Insert(ctx, devMembershipParams(input.OrganizationUUID, workspace, input.User.ExternalID, userUUID)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func devMembershipParams(organizationUUID string, workspace AdminWorkspace, userExternalID, userUUID string) insertAdminWorkspaceMemberParams {
-	return insertAdminWorkspaceMemberParams{
-		ExternalID:       "member_dev_init_" + userExternalID + "_" + workspace.ExternalID,
-		OrganizationUUID: organizationUUID, WorkspaceUUID: workspace.UUID,
-		WorkspaceExternalID: workspace.ExternalID, UserUUID: userUUID, UserExternalID: userExternalID,
-		WorkspaceRole: "workspace_admin", CreatedAt: time.Now().UTC(),
-	}
-}
-
-// EnsureAdminWorkspaceMember inserts an active membership when none exists.
-func (d *DB) EnsureAdminWorkspaceMember(ctx context.Context, organizationUUID, workspaceUUID, workspaceExternalID, userUUID, userExternalID, role string) error {
-	mapper := NewAdminWorkspaceMemberMapper(d.mapperDB)
-	_, err := mapper.FindByUserExternalID(ctx, organizationUUID, workspaceExternalID, userExternalID)
-	if err == nil {
 		return nil
-	}
-	if !errors.Is(mapNoRows(err), platform.ErrNotFound) {
-		return err
-	}
-	_, err = mapper.Insert(ctx, insertAdminWorkspaceMemberParams{
-		ExternalID:          "member_dev_init_" + userExternalID + "_" + workspaceExternalID,
-		OrganizationUUID:    organizationUUID,
-		WorkspaceUUID:       workspaceUUID,
-		WorkspaceExternalID: workspaceExternalID,
-		UserUUID:            userUUID,
-		UserExternalID:      userExternalID,
-		WorkspaceRole:       role,
-		CreatedAt:           time.Now(),
 	})
-	if isUniqueViolation(err) {
-		return nil
-	}
-	return err
+}
+
+func (d *DB) RenameDevProject(ctx context.Context, projectID, name string) error {
+	return d.mapperDB.Transaction(ctx, func(executor yourbatis.Executor) error {
+		return NewSharedSeedMapper(executor).UpdateProjectName(ctx, sharedSeedProjectNameParams{
+			ProjectID: projectID,
+			Name:      name,
+		})
+	})
+}
+
+func (d *DB) UpsertDevAPIKey(ctx context.Context, input DevAPIKey) error {
+	return d.mapperDB.Transaction(ctx, func(executor yourbatis.Executor) error {
+		return NewSharedSeedMapper(executor).UpsertAPIKey(ctx, sharedSeedAPIKeyParams{
+			ID:          input.ExternalID,
+			Token:       input.Token,
+			Description: input.Description,
+			ProjectID:   input.ProjectID,
+			UserID:      input.UserID,
+		})
+	})
 }

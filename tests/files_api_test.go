@@ -875,61 +875,6 @@ func TestFilesAPI(t *testing.T) {
 	})
 }
 
-func TestDatabaseMigrationDropsForeignKeys(t *testing.T) {
-	ctx := context.Background()
-	cfg, err := config.Load()
-	if err != nil {
-		t.Fatalf("load config: %v", err)
-	}
-	database, err := db.Open(ctx, cfg, nil)
-	if err != nil {
-		t.Fatalf("open database: %v", err)
-	}
-	defer database.Close()
-	pool := openTestPool(t, cfg)
-
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("initial migrate database: %v", err)
-	}
-	if _, err := pool.Exec(ctx, `
-		drop table if exists fk_guard_child_test;
-		drop table if exists fk_guard_parent_test;
-		create table fk_guard_parent_test (
-			id bigint primary key
-		);
-		create table fk_guard_child_test (
-			id bigint primary key,
-			parent_id bigint,
-			constraint fk_guard_child_parent_id_fkey
-				foreign key (parent_id) references fk_guard_parent_test(id)
-		);
-	`); err != nil {
-		t.Fatalf("create foreign key guard tables: %v", err)
-	}
-	defer pool.Exec(ctx, `
-		drop table if exists fk_guard_child_test;
-		drop table if exists fk_guard_parent_test;
-	`)
-
-	if err := database.Migrate(ctx); err != nil {
-		t.Fatalf("migrate database with foreign key guard: %v", err)
-	}
-
-	var foreignKeyCount int
-	if err := pool.QueryRow(ctx, `
-		select count(*)
-		from pg_constraint con
-		join pg_namespace ns on ns.oid = con.connamespace
-		where con.contype = 'f'
-			and ns.oid = current_schema()::regnamespace
-	`).Scan(&foreignKeyCount); err != nil {
-		t.Fatalf("count foreign keys: %v", err)
-	}
-	if foreignKeyCount != 0 {
-		t.Fatalf("foreign key count = %d, want 0", foreignKeyCount)
-	}
-}
-
 func TestDatabaseMigrationRecordsGooseBaseline(t *testing.T) {
 	ctx := context.Background()
 	cfg, err := config.Load()
@@ -1135,6 +1080,10 @@ func newTestAppWithSecrets(t *testing.T, override *config.Config, store storage.
 	database, err := db.Open(ctx, cfg, logger.With("component", "database"))
 	if err != nil {
 		t.Fatalf("open database: %v", err)
+	}
+	if err := database.EnsureSharedTenancySchema(ctx); err != nil {
+		database.Close()
+		t.Fatalf("ensure shared tenancy schema: %v", err)
 	}
 	if err := database.Migrate(ctx); err != nil {
 		database.Close()

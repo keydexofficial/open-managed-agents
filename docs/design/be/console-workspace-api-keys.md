@@ -1,4 +1,6 @@
-# Console Workspace API Key 创建
+# Console Workspace API Key 创建（已退役）
+
+> 状态：2026-11-26 起 OMA 不再提供 Workspace API key 页面或 `/api/console/organizations/{orgUuid}/workspaces/{workspaceId}/api_keys` 创建入口。API key 统一由 LangRouter dashboard 管理，OMA `/v1/*` 直接校验 LangRouter key。本文保留历史实现记录，当前集成契约见 [external-identity-integration.md](../external-identity-integration.md)。
 
 控制台的 Workspace Settings 页面可以手动创建 API key。创建后的 key 与 magic-link 登录时自动
 provisioning 的默认 key 走同一条认证路径，区别只在于来源是用户主动操作。本文记录从 HTTP 入口

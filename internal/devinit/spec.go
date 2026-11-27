@@ -13,9 +13,6 @@ import (
 	"time"
 
 	"go.yaml.in/yaml/v3"
-
-	"github.com/superduck-ai/open-managed-agents/internal/db"
-	"github.com/superduck-ai/open-managed-agents/internal/llmproviders"
 )
 
 const (
@@ -37,7 +34,6 @@ type Spec struct {
 	UserName         string
 	UserRole         string
 	Workspaces       []WorkspaceSpec
-	ModelProviders   string
 }
 
 type WorkspaceSpec struct {
@@ -50,22 +46,6 @@ type WorkspaceSpec struct {
 type APIKeySpec struct {
 	Ref  string
 	Name string
-}
-
-// ModelProvidersSpec is the strict model-providers.yaml contract.
-type ModelProvidersSpec struct {
-	Version   int
-	Providers []ProviderSpec
-}
-
-type ProviderSpec struct {
-	Models     db.LLMModels
-	Slug       string
-	Name       string
-	APIBackend string
-	BaseURL    string
-	APIKey     string
-	ModelIDs   []string
 }
 
 // loadStrictYAML decodes one YAML document into target while rejecting unknown
@@ -217,7 +197,6 @@ type rawSpec struct {
 			Name string `yaml:"name"`
 		} `yaml:"api_keys"`
 	} `yaml:"workspaces"`
-	ModelProvidersFile string `yaml:"model_providers_file"`
 }
 
 func LoadSpec(path string) (Spec, error) {
@@ -238,7 +217,6 @@ func LoadSpec(path string) (Spec, error) {
 		UserEmail:        raw.User.Email,
 		UserName:         raw.User.Name,
 		UserRole:         raw.User.Role,
-		ModelProviders:   raw.ModelProvidersFile,
 	}
 	for _, workspace := range raw.Workspaces {
 		keys := make([]APIKeySpec, 0, len(workspace.APIKeys))
@@ -254,9 +232,6 @@ func LoadSpec(path string) (Spec, error) {
 	}
 	if err := spec.validate(); err != nil {
 		return Spec{}, fmt.Errorf("%s: %w", path, err)
-	}
-	if !filepath.IsAbs(spec.ModelProviders) {
-		spec.ModelProviders = filepath.Join(filepath.Dir(path), spec.ModelProviders)
 	}
 	if !filepath.IsAbs(spec.FixedSecretsDir) {
 		spec.FixedSecretsDir = filepath.Join(filepath.Dir(path), spec.FixedSecretsDir)
@@ -333,157 +308,7 @@ func (s Spec) validate() error {
 	if defaults != 1 {
 		return fmt.Errorf("workspaces must declare exactly one default workspace")
 	}
-	if strings.TrimSpace(s.ModelProviders) == "" {
-		return errors.New("model_providers_file is required")
-	}
 	return nil
-}
-
-type rawProvider struct {
-	Models     []rawProviderModel `yaml:"models"`
-	Slug       string             `yaml:"slug"`
-	Name       string             `yaml:"name"`
-	APIBackend string             `yaml:"api_backend"`
-	BaseURL    string             `yaml:"base_url"`
-	APIKey     string             `yaml:"api_key"`
-	APIKeyEnv  string             `yaml:"api_key_env"`
-	APIKeyFile string             `yaml:"api_key_file"`
-	ModelIDs   []string           `yaml:"model_ids"`
-}
-
-type rawProvidersFile struct {
-	Version   int           `yaml:"version"`
-	Providers []rawProvider `yaml:"providers"`
-}
-
-// LoadModelProviders resolves provider API keys from the file, environment or
-// a sibling secret file. Relative key files resolve against the provider file.
-func LoadModelProviders(path string) (ModelProvidersSpec, error) {
-	var raw rawProvidersFile
-	if err := loadStrictYAML(path, &raw); err != nil {
-		return ModelProvidersSpec{}, err
-	}
-	if raw.Version != specVersion {
-		return ModelProvidersSpec{}, fmt.Errorf("%s: version must be %d", path, specVersion)
-	}
-	if len(raw.Providers) == 0 {
-		return ModelProvidersSpec{}, fmt.Errorf("%s: providers must not be empty", path)
-	}
-	if len(raw.Providers) > maxModelProviderCount {
-		return ModelProvidersSpec{}, fmt.Errorf("%s: providers exceed %d", path, maxModelProviderCount)
-	}
-	spec := ModelProvidersSpec{Version: raw.Version}
-	seen := map[string]bool{}
-	slugs := map[string]bool{}
-	for _, provider := range raw.Providers {
-		resolved, err := resolveProvider(path, provider)
-		if err != nil {
-			return ModelProvidersSpec{}, fmt.Errorf("%s: provider %q: %w", path, provider.Name, err)
-		}
-		if seen[resolved.Name] {
-			return ModelProvidersSpec{}, fmt.Errorf("%s: provider name %q is duplicated", path, resolved.Name)
-		}
-		if resolved.Slug != "" && slugs[resolved.Slug] {
-			return ModelProvidersSpec{}, fmt.Errorf("%s: provider slug %q is duplicated", path, resolved.Slug)
-		}
-		slugs[resolved.Slug] = true
-		seen[resolved.Name] = true
-		spec.Providers = append(spec.Providers, resolved)
-	}
-	return spec, nil
-}
-
-func resolveProvider(path string, provider rawProvider) (ProviderSpec, error) {
-	slug := strings.TrimSpace(provider.Slug)
-	if slug != "" {
-		if err := llmproviders.ValidateSlug(slug); err != nil {
-			return ProviderSpec{}, err
-		}
-	}
-	if strings.TrimSpace(provider.Name) == "" || len(provider.Name) > 100 {
-		return ProviderSpec{}, errors.New("name must be 1-100 characters")
-	}
-	backend := provider.APIBackend
-	if backend == "" {
-		backend = llmproviders.Messages
-	}
-	if !llmproviders.ValidBackend(backend) {
-		return ProviderSpec{}, fmt.Errorf("api_backend must be %q or %q", llmproviders.Messages, llmproviders.ChatCompletions)
-	}
-	baseURL, err := llmproviders.ValidateBaseURL(provider.BaseURL)
-	if err != nil {
-		return ProviderSpec{}, err
-	}
-	sources := 0
-	apiKey := strings.TrimSpace(provider.APIKey)
-	if apiKey != "" {
-		sources++
-	}
-	if provider.APIKeyEnv != "" {
-		sources++
-	}
-	if provider.APIKeyFile != "" {
-		sources++
-	}
-	if sources != 1 {
-		return ProviderSpec{}, errors.New("exactly one of api_key, api_key_env or api_key_file is required")
-	}
-	switch {
-	case provider.APIKeyEnv != "":
-		value, ok := os.LookupEnv(provider.APIKeyEnv)
-		if !ok || strings.TrimSpace(value) == "" {
-			return ProviderSpec{}, fmt.Errorf("api_key_env %s is not set", provider.APIKeyEnv)
-		}
-		apiKey = strings.TrimSpace(value)
-	case provider.APIKeyFile != "":
-		keyPath := provider.APIKeyFile
-		if !filepath.IsAbs(keyPath) {
-			keyPath = filepath.Join(filepath.Dir(path), keyPath)
-		}
-		data, err := os.ReadFile(keyPath)
-		if err != nil {
-			return ProviderSpec{}, fmt.Errorf("read api_key_file: %w", err)
-		}
-		apiKey = strings.TrimSpace(string(data))
-		if apiKey == "" {
-			return ProviderSpec{}, errors.New("api_key_file is empty")
-		}
-	}
-	modelIDs := make([]string, 0, len(provider.ModelIDs))
-	models, err := resolveProviderModels(provider)
-	if err != nil {
-		return ProviderSpec{}, err
-	}
-	if models != nil {
-		provider.ModelIDs = models.IDs()
-	}
-	seenModel := map[string]bool{}
-	for index, modelID := range provider.ModelIDs {
-		modelID = strings.TrimSpace(modelID)
-		if modelID == "" || len(modelID) > 255 {
-			return ProviderSpec{}, errors.New("model_ids entries must be 1-255 characters")
-		}
-		if seenModel[modelID] {
-			return ProviderSpec{}, fmt.Errorf("model id %q is duplicated", modelID)
-		}
-		seenModel[modelID] = true
-		if models != nil {
-			models[index].ID = modelID
-		}
-		modelIDs = append(modelIDs, modelID)
-	}
-	if len(modelIDs) == 0 || len(modelIDs) > maxModelIDsPerProvider {
-		return ProviderSpec{}, fmt.Errorf("model_ids must contain 1-%d entries", maxModelIDsPerProvider)
-	}
-	return ProviderSpec{
-		Models:     models,
-		Slug:       slug,
-		Name:       provider.Name,
-		APIBackend: backend,
-		BaseURL:    baseURL,
-		APIKey:     apiKey,
-		ModelIDs:   modelIDs,
-	}, nil
 }
 
 func validateEmail(email string) error {

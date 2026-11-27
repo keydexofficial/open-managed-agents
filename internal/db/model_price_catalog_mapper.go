@@ -16,6 +16,8 @@ type modelPriceCatalogWrite struct {
 }
 type ModelPriceCatalogMapper interface {
 	Find(ctx context.Context, source string, models []string) ([]modelPriceCatalogRow, error)
+	FindAll(ctx context.Context) ([]modelPriceCatalogRow, error)
+	FindAny(ctx context.Context, models []string) ([]modelPriceCatalogRow, error)
 	Save(ctx context.Context, p modelPriceCatalogWrite) error
 	DeleteSource(ctx context.Context, source string) error
 }

@@ -8,7 +8,6 @@ import { loadBuilderCapabilities, builderCapabilityDirectory } from './capabilit
 import { loadMcpDirectoryServers } from '../../agents/tools/api';
 import { errorMessage } from '../../utils';
 import { anthropicBetaApi } from '../../../../shared/api/anthropic';
-import { listOrganizationLLMProviders } from '../../../llm-providers/api';
 import { listCreateAgentSkills } from '../../agents/create-dialog-api';
 import { createAgentDraftSchema, normalizeCreateAgentDraft } from '../../agents/create-dialog-model';
 import { buildAgentUpdateInput } from '../../agentConfig';
@@ -26,25 +25,18 @@ import { environmentInputSchema, validatedDeployment } from './tools';
 import { invalidateBuilderTest, builderTestBinding, type BuilderState, type BuilderTool } from './model';
 
 export async function loadBuilderCatalog(orgUuid: string, workspaceId: string) {
-  const [resources, skills, providers] = await Promise.all([
+  const [resources, skills] = await Promise.all([
     loadQuickstartResources(workspaceId),
     listCreateAgentSkills(workspaceId),
-    listOrganizationLLMProviders(orgUuid),
   ]);
   const capabilities = await loadBuilderCapabilities(orgUuid, workspaceId, resources.agents);
   const metadata = capabilities.length ? await loadMcpDirectoryServers().catch(() => []) : [];
   const directory = builderCapabilityDirectory(capabilities, metadata);
-  return { ...resources, capabilities, directory, skills, providers };
+  return { ...resources, capabilities, directory, skills };
 }
 export type BuilderCatalog = Awaited<ReturnType<typeof loadBuilderCatalog>>;
-export function builderBackend(model: string, catalog: BuilderCatalog) {
-  const qualified = catalog.providers.find((provider) =>
-    provider.models.some((item) => model === `${provider.id}/${item.id}` || model === `${provider.slug}/${item.id}`),
-  );
-  if (qualified) return qualified.api_backend;
-  const candidates = catalog.providers.filter((provider) => provider.models.some((item) => model === item.id));
-  if (candidates.length === 1) return candidates[0].api_backend;
-  throw new Error('Unable to resolve the builder model provider. Refresh the model catalog.');
+export function builderBackend(_model: string, _catalog: BuilderCatalog): 'messages' | 'chat_completions' {
+  return 'chat_completions';
 }
 const mcpSchema = z.object({ name: z.string(), url: z.string() });
 const credentialAuthSchema = z.object({ type: z.enum(['static_bearer', 'mcp_oauth']), mcp_server_url: z.string() });

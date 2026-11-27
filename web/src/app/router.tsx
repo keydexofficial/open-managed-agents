@@ -1,21 +1,17 @@
 import { OAuthProvidersPage } from '../features/platform-admin/oauth/OAuthProvidersPage';
-import { LLMModelsPage } from '../features/llm-providers/LLMModelsPage';
 import { FileDetailsPage } from '../features/dashboard/FileDetailsPage';
 import { SystemSkillsPage } from '../features/platform-admin/skills/SystemSkillsPage';
-import { createRootRoute, createRoute, createRouter, Navigate } from '@tanstack/react-router';
+import { createRootRoute, createRoute, createRouter, Outlet } from '@tanstack/react-router';
 import { PlatformAdminLayout } from '../features/platform-admin/PlatformAdminLayout';
 import { SuperAdministratorsPage } from '../features/platform-admin/SuperAdministratorsPage';
 import { OrganizationsPage } from '../features/platform-admin/OrganizationsPage';
 import { OrganizationDetailPage } from '../features/platform-admin/OrganizationDetailPage';
 import { organizationSection, type OrganizationSection } from '../features/platform-admin/organizationNavigation';
-import { InvitationEntryGate } from '../features/organizations/InvitationEntryGate';
-import { InvitationsPage } from '../features/organizations/InvitationsPage';
-import { invitationReturnTo } from '../features/organizations/api';
 import { ConsoleLayout } from './layout/ConsoleLayout';
 import { ProtectedConsoleLayout } from './layout/ProtectedConsoleLayout';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { WorkspaceSettingsRedirect } from '../features/settings/WorkspaceSettingsRedirect';
-import { CachingPage, CostPage, LogsPage, RateLimitsPage, UsagePage } from '../features/analytics/AnalyticsPages';
+import { LogsPage } from '../features/analytics/AnalyticsPages';
 import { LoginPage } from '../features/auth/LoginPage';
 import { DatasetDetailPage } from '../features/evaluations/DatasetDetailPage';
 import { EvaluationsPage } from '../features/evaluations/EvaluationsPage';
@@ -26,27 +22,18 @@ import { IdentitiesPage } from '../features/managed-agents/identities/Identities
 import { ChannelWizardPage } from '../features/managed-agents/channels/ChannelWizardPage';
 import { ChannelDetailPage } from '../features/managed-agents/channels/ChannelDetailPage';
 import { channelSessionsReturnTo } from '../features/managed-agents/sessions/sessionReturn';
-import { LegacyLLMSettingsRedirect, LegacySettingsRedirect } from './layout/LegacySettingsRedirect';
+import { LegacySettingsRedirect } from './layout/LegacySettingsRedirect';
 import { CreateMCPServerPage, MCPServerDetailPage, MCPServersPage } from '../features/mcp-servers/MCPServersPage';
 import { McpTunnelsPage } from '../features/mcp-tunnels/McpTunnelsPage';
 import { McpTunnelDetailPage } from '../features/mcp-tunnels/McpTunnelDetailPage';
-import { OrganizationSettingsPage } from '../features/settings/OrganizationSettingsPage';
-import { WorkspaceApiKeysPage } from '../features/settings/WorkspaceApiKeysPage';
 import { WorkspaceWebhooksPage } from '../features/settings/WorkspaceWebhooksPage';
+import { AppearanceSettingsPage } from '../features/settings/feature-pages';
+import { TelemetryDestinationsPage } from '../features/telemetry-destinations/TelemetryDestinationsPage';
 import { WorkbenchPage } from '../features/workbench/WorkbenchPage';
 import { normalizeReturnTo } from '../shared/auth/redirects';
 
 const rootRoute = createRootRoute({
-  component: InvitationEntryGate,
-});
-
-const invitationsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: 'invites',
-  validateSearch: (search: Record<string, unknown>) => ({
-    returnTo: invitationReturnTo(typeof search.returnTo === 'string' ? search.returnTo : undefined),
-  }),
-  component: InvitationsPage,
+  component: () => <Outlet />,
 });
 
 const platformAdminRoute = createRoute({
@@ -159,12 +146,6 @@ const workspaceFileDetailRoute = createRoute({
   path: 'workspaces/$workspaceId/files/$fileId',
   component: FileDetailsPage,
 });
-const llmModelsAliasRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'llm-models',
-  component: LegacyLLMSettingsRedirect,
-});
-
 const skillsRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: 'skills',
@@ -235,18 +216,6 @@ const workspaceMCPServerDetailRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: 'workspaces/$workspaceId/mcp-servers/$mcpServerId',
   component: MCPServerDetailPage,
-});
-
-const apiKeysRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'api-keys',
-  component: () => <DashboardPage section="api-keys" />,
-});
-
-const workspaceLLMModelsRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'workspaces/$workspaceId/llm-models',
-  component: LegacyLLMSettingsRedirect,
 });
 
 const quickstartRoute = createRoute({
@@ -482,48 +451,6 @@ const workspaceDreamsRoute = createRoute({
   component: () => <ManagedAgentsPage section="dreams" />,
 });
 
-const usageRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'usage',
-  component: UsagePage,
-});
-
-const usageCacheRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'usage/cache',
-  component: CachingPage,
-});
-
-const usageLimitsRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'usage/limits',
-  component: RateLimitsPage,
-});
-
-const cachingRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'caching',
-  component: CachingPage,
-});
-
-const rateLimitsRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'rate-limits',
-  component: RateLimitsPage,
-});
-
-const costRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'cost',
-  component: CostPage,
-});
-
-const workspaceCostRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'workspaces/$workspaceId/cost',
-  component: CostPage,
-});
-
 const logsRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: 'logs',
@@ -546,24 +473,6 @@ const claudeCodeSettingsRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: 'claude-code/settings',
   component: () => <DashboardPage section="claude-code-settings" />,
-});
-
-const limitsRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'limits',
-  component: () => <DashboardPage section="limits" />,
-});
-
-const membersRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'members',
-  component: () => <LegacySettingsRedirect to="/settings/members" />,
-});
-
-const billingRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'billing',
-  component: () => <DashboardPage section="billing" />,
 });
 
 const agentsRoute = createRoute({
@@ -650,76 +559,28 @@ const tagsRoute = createRoute({
   component: () => <DashboardPage section="tags" />,
 });
 
-const settingsWorkspaceLLMRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'settings/workspaces/$workspaceId/llm',
-  component: LegacyLLMSettingsRedirect,
-});
-
-const settingsLLMRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'settings/llm',
-  component: LLMModelsPage,
-});
-
-const settingsOrganizationLLMRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'settings/llm/organization',
-  component: LegacyLLMSettingsRedirect,
-});
-
-const settingsWorkspaceKeysRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'settings/workspaces/$workspaceId/keys',
-  component: WorkspaceApiKeysPage,
-});
-
 const settingsWorkspaceWebhooksRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: 'settings/workspaces/$workspaceId/webhooks',
   component: WorkspaceWebhooksPage,
 });
 
+const settingsAppearanceRoute = createRoute({
+  getParentRoute: () => consoleRoute,
+  path: 'settings/appearance',
+  component: AppearanceSettingsPage,
+});
+
+const settingsTelemetryRoute = createRoute({
+  getParentRoute: () => consoleRoute,
+  path: 'settings/telemetry',
+  component: TelemetryDestinationsPage,
+});
+
 const settingsWorkspaceTelemetryRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: 'settings/workspaces/$workspaceId/telemetry',
   component: () => <LegacySettingsRedirect to="/settings/telemetry" />,
-});
-
-const settingsOrganizationRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'settings/organization',
-  component: OrganizationSettingsPage,
-});
-
-const settingsBillingRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'settings/billing',
-  component: () => <Navigate to="/billing" replace />,
-});
-
-const settingsLimitsRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'settings/limits',
-  component: () => <OrganizationSettingsPage section="retired" />,
-});
-
-const settingsMembersRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'settings/members',
-  component: () => <OrganizationSettingsPage section="members" />,
-});
-
-const settingsServiceAccountsRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'settings/service-accounts',
-  component: () => <OrganizationSettingsPage section="retired" />,
-});
-
-const settingsFallbackRoute = createRoute({
-  getParentRoute: () => consoleRoute,
-  path: 'settings/$setting',
-  component: () => <OrganizationSettingsPage />,
 });
 
 const routeTree = rootRoute.addChildren([
@@ -731,7 +592,6 @@ const routeTree = rootRoute.addChildren([
     platformOAuthRoute,
   ]),
   loginRoute,
-  invitationsRoute,
   protectedRoute.addChildren([
     consoleRoute.addChildren([
       dashboardRoute,
@@ -743,7 +603,6 @@ const routeTree = rootRoute.addChildren([
       filesRoute,
       workspaceFilesRoute,
       workspaceFileDetailRoute,
-      llmModelsAliasRoute,
       skillsRoute,
       skillNewRoute,
       skillDetailRoute,
@@ -752,12 +611,10 @@ const routeTree = rootRoute.addChildren([
       workspaceSkillDetailRoute,
       batchesRoute,
       workspaceBatchesRoute,
-      workspaceLLMModelsRoute,
       mcpServersRoute,
       workspaceMCPServersRoute,
       workspaceMCPServerNewRoute,
       workspaceMCPServerDetailRoute,
-      apiKeysRoute,
       quickstartRoute,
       workspaceAgentQuickstartRoute,
       agentsRoute,
@@ -799,20 +656,10 @@ const routeTree = rootRoute.addChildren([
       workspaceMemoryStoreDetailRoute,
       dreamsRoute,
       workspaceDreamsRoute,
-      usageRoute,
-      usageCacheRoute,
-      usageLimitsRoute,
-      cachingRoute,
-      rateLimitsRoute,
-      costRoute,
-      workspaceCostRoute,
       logsRoute,
       workspaceLogsRoute,
       claudeCodeUsageRoute,
       claudeCodeSettingsRoute,
-      limitsRoute,
-      membersRoute,
-      billingRoute,
       serviceAccountsRoute,
       privacyControlsRoute,
       securityRoute,
@@ -821,18 +668,10 @@ const routeTree = rootRoute.addChildren([
       settingsWorkspaceMcpTunnelsRoute,
       settingsWorkspaceMcpTunnelDetailRoute,
       tagsRoute,
-      settingsWorkspaceKeysRoute,
-      settingsWorkspaceLLMRoute,
-      settingsLLMRoute,
-      settingsOrganizationLLMRoute,
       settingsWorkspaceWebhooksRoute,
       settingsWorkspaceTelemetryRoute,
-      settingsFallbackRoute,
-      settingsServiceAccountsRoute,
-      settingsMembersRoute,
-      settingsLimitsRoute,
-      settingsBillingRoute,
-      settingsOrganizationRoute,
+      settingsAppearanceRoute,
+      settingsTelemetryRoute,
     ]),
   ]),
 ]);

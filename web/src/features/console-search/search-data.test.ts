@@ -11,13 +11,13 @@ const account = {
   permissions: ['organization:manage', 'members:manage'],
 };
 
-test('API references are excluded while API key navigation remains searchable', () => {
+test('API references are excluded from documentation search', () => {
   const docs = documentationSearchRecords('zh-CN');
   expect(docs.length).toBe(17);
   expect(docs.some((record) => record.href.includes('/api/'))).toBe(false);
   expect(docs.some((record) => searchMatches(record, '启动会话'))).toBe(true);
   const pages = navigationSearchRecords(undefined, undefined, 'research', (_id, text) => text);
-  expect(pages.find((record) => searchMatches(record, 'API keys'))?.href).toBe('/settings/workspaces/research/keys');
+  expect(pages.some((record) => searchMatches(record, 'API keys'))).toBe(false);
 });
 
 test('search handles names, IDs, multiple terms and nonmatching terms', () => {
@@ -37,7 +37,6 @@ test('page results retain module icons and single-line scope context', () => {
   const pages = navigationSearchRecords(undefined, undefined, 'research', (_id, text) => text);
   expect(pages.find((record) => record.id === '/agents')?.context).toBe('');
   expect(pages.find((record) => record.id === '/files')?.context).toBe('Resources');
-  expect(pages.find((record) => record.id === '/settings/llm')?.context).toBe('Models and access');
   expect(pages.find((record) => record.id === '/agents')?.icon).toBeTruthy();
   expect(pages.find((record) => record.id === '/files')?.icon).not.toBe(
     pages.find((record) => record.id === '/agents')?.icon,

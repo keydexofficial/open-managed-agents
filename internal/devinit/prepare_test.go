@@ -18,7 +18,7 @@ func prepareTestRepo(t *testing.T) string {
 	if err := os.MkdirAll(filepath.Join(root, "config"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"config.example.yaml", "dev-init.example.yaml", "model-providers.example.yaml", "images.example.yaml"} {
+	for _, name := range []string{"config.example.yaml", "dev-init.example.yaml", "images.example.yaml"} {
 		data, err := os.ReadFile(filepath.Join("..", "..", "config", name))
 		if err != nil {
 			t.Fatal(err)
@@ -107,8 +107,8 @@ func TestPrepareLocalCreatesBrainConfigAndStableKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	sharedFiles, err := os.ReadDir(shared)
-	if err != nil || len(sharedFiles) != 2 || sharedFiles[0].Name() != "images.yaml" || sharedFiles[1].Name() != "model-providers.yaml" {
-		t.Fatal("shared directory must contain image and model provider configurations")
+	if err != nil || len(sharedFiles) != 1 || sharedFiles[0].Name() != "images.yaml" {
+		t.Fatal("shared directory must contain image configuration")
 	}
 	cfg, err := loadBaseConfigWithImages(root, imagesConfig{})
 	if err != nil {
@@ -130,12 +130,12 @@ func TestPrepareLocalCreatesBrainConfigAndStableKeys(t *testing.T) {
 	if !spec.LocalOpenObserve {
 		t.Fatal("fresh local environment must enable observability")
 	}
-	if spec.ModelProviders != filepath.Join(shared, "model-providers.yaml") || spec.FixedSecretsDir != filepath.Join(root, ".run", "secrets") {
+	if spec.FixedSecretsDir != filepath.Join(root, ".run", "secrets") {
 		t.Fatalf("unexpected prepared input paths: %+v", spec)
 	}
 	snapshot := map[string]string{}
 	for _, path := range []string{
-		baseConfigPath(root), filepath.Join(root, ".run", "dev-init.yaml"), spec.ModelProviders, filepath.Join(shared, "images.yaml"),
+		baseConfigPath(root), filepath.Join(root, ".run", "dev-init.yaml"), filepath.Join(shared, "images.yaml"),
 		filepath.Join(spec.FixedSecretsDir, "code-session-jwt-ed25519.pem"),
 		filepath.Join(spec.FixedSecretsDir, "upstream-proxy-ca-key.pem"),
 		filepath.Join(spec.FixedSecretsDir, "vault-kek"),
@@ -184,28 +184,6 @@ func TestPrepareLocalCreatesBrainConfigAndStableKeys(t *testing.T) {
 		if err != nil || string(got) != want {
 			t.Fatalf("repeated preparation changed %s", path)
 		}
-	}
-}
-
-func TestPrepareLocalSharesProviderInputsAcrossWorktrees(t *testing.T) {
-	shared := t.TempDir()
-	providerFile := filepath.Join(shared, "model-providers.yaml")
-	if err := os.WriteFile(providerFile, []byte("existing shared provider"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		root := prepareTestRepo(t)
-		if err := prepareLocal(root, shared); err != nil {
-			t.Fatal(err)
-		}
-		spec, err := LoadSpec(filepath.Join(root, ".run", "dev-init.yaml"))
-		if err != nil || spec.ModelProviders != providerFile {
-			t.Fatal("worktree does not reference the shared provider file")
-		}
-	}
-	data, err := os.ReadFile(providerFile)
-	if err != nil || string(data) != "existing shared provider" {
-		t.Fatal("shared provider file was overwritten")
 	}
 }
 

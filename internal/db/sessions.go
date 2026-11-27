@@ -468,7 +468,13 @@ func (d *DB) ArchiveSession(ctx context.Context, workspaceUUID string, externalI
 		}
 		return d.retireSessionWorkersTx(ctx, executor, &removal)
 	})
-	return removal, changed && err == nil, err
+	if err != nil {
+		return removal, false, err
+	}
+	if changed {
+		_ = d.RefreshSessionCost(ctx, workspaceUUID, externalID)
+	}
+	return removal, changed, nil
 }
 
 func (d *DB) DeleteSession(ctx context.Context, workspaceUUID string, externalID string) (SessionRemoval, error) {

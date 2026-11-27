@@ -26,9 +26,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/superduck-ai/open-managed-agents/internal/config"
-	"github.com/superduck-ai/open-managed-agents/internal/db"
-	"github.com/superduck-ai/open-managed-agents/internal/llmproviders"
-	"github.com/superduck-ai/open-managed-agents/internal/secretservice"
 )
 
 // Public inputs, permissions and ACKs use the real API; raw controls use its
@@ -493,30 +490,6 @@ func serveRealWorkerFixture(t *testing.T, handler http.Handler) string {
 	return fmt.Sprintf("http://host.docker.internal:%d", listener.Addr().(*net.TCPAddr).Port)
 }
 
-// A fresh isolated API needs model metadata to create the test agent. Existing
-// providers are never modified; only the row created here is cleaned up.
-func ensureRealWorkerProvider(t *testing.T, e *liveEnv, cfg config.Config) {
+func ensureRealWorkerProvider(t *testing.T, _ *liveEnv, _ config.Config) {
 	t.Helper()
-	if os.Getenv("VERIFY_BE_RUN_ID") != "" {
-		ensureIsolatedWorkerProvider(t, e, cfg)
-		return
-	}
-	org, workspace := e.key.OrganizationUUID.String(), e.key.WorkspaceUUID.String()
-	providers, err := e.database.ListLLMProviders(t.Context(), org)
-	requireOK(t, err)
-	if len(providers) != 0 {
-		return
-	}
-	service, err := secretservice.New(cfg.Vault.MasterKey)
-	requireOK(t, err)
-	now := time.Now().UTC()
-	provider := db.LLMProvider{UUID: uuid.NewString(), ExternalID: "llmprov_probe_" + uuid.NewString(), OrganizationUUID: org, SecretWorkspaceUUID: workspace, Name: "isolated worker model metadata", Slug: llmproviders.DefaultSlug, BaseURL: "http://127.0.0.1:9", APIKeyLast4: "fake", Models: db.LLMModels{{ID: "claude-opus-4-6"}, {ID: "claude-sonnet-4-6"}}, CreatedAt: now, UpdatedAt: now}
-	envelope, err := service.Seal(t.Context(), llmproviders.SecretBinding(provider), []byte("isolated-fake"))
-	requireOK(t, err)
-	provider.SecretEnvelope = &envelope
-	_, err = e.database.CreateLLMProvider(t.Context(), provider)
-	requireOK(t, err)
-	t.Cleanup(func() {
-		requireOK(t, e.database.DeleteLLMProvider(context.Background(), org, provider.ExternalID))
-	})
 }

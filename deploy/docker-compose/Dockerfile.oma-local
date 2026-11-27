@@ -1,0 +1,9 @@
+FROM alpine:3.20
+
+RUN apk add --no-cache ca-certificates curl \
+    && adduser -D -u 1000 oma
+
+COPY oma-server /usr/local/bin/oma-server
+USER oma
+EXPOSE 8080
+CMD ["/usr/local/bin/oma-server"]

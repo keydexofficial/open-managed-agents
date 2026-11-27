@@ -22,7 +22,7 @@ func TestChannelCredentialMapper(t *testing.T) {
 		if err != nil || id != "wrkspc_a" {
 			t.Fatalf("LockWorkspace = %s, %v", id, err)
 		}
-		assertMapperTestExecution(t, executor, "ChannelCredentialMapper.LockWorkspace", yourbatis.StatementSelect, []any{"org", "workspace"}, "organization_uuid = $1 AND uuid = $2", "archived_at IS NULL FOR UPDATE")
+		assertMapperTestExecution(t, executor, "ChannelCredentialMapper.LockWorkspace", yourbatis.StatementSelect, []any{"org", "workspace"}, "o.uuid = $1", "p.uuid = $2", "s.archived_at IS NULL", "FOR UPDATE OF p")
 	})
 	t.Run("读取密文及停用状态", func(t *testing.T) {
 		executor := newMapperTestExecutor(t, mapperTestResponse{columns: []string{"external_id", "envelope", "status", "runtime_user_uuid"}, rows: [][]driver.Value{{"apikey_a", "{}", "inactive", "runtime-user"}}})

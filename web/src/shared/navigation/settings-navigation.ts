@@ -1,32 +1,16 @@
 import { productIcons } from '../icons/product-icons';
 import type { AuthAccount, OrganizationAccess } from '../auth/api';
-import { canManageOrganization } from '../permissions/organization';
-import { canManageMembers } from '../permissions/members';
-import { canViewAnalytics } from '../permissions/analytics';
 import { isActivePath } from './navigation-paths';
 import type { NavGroupItem } from './navigation';
 
 export const settingsGroups: (NavGroupItem & { id: string })[] = [
   {
     type: 'group',
-    id: 'access',
-    label: 'Models and access',
-    labelId: 'nav.modelsAndAccess',
-    icon: productIcons.modelsAndAccess,
-    children: [
-      { href: '/settings/llm', label: 'LLM models', labelId: 'nav.llmModels', icon: productIcons.models },
-      { href: '/api-keys', label: 'API keys', labelId: 'nav.apiKeys', icon: productIcons.keys },
-    ],
-  },
-  {
-    type: 'group',
-    id: 'activity',
-    label: 'Usage and operations',
-    labelId: 'nav.usageAndOperations',
+    id: 'operations',
+    label: 'Operations',
+    labelId: 'nav.operations',
     icon: productIcons.usageAndOperations,
     children: [
-      { href: '/usage', label: 'Usage', labelId: 'nav.usage', icon: productIcons.usage },
-      { href: '/cost', label: 'Cost', labelId: 'nav.cost', icon: productIcons.cost },
       {
         href: '/observability',
         label: 'Observability',
@@ -43,29 +27,11 @@ export const settingsGroups: (NavGroupItem & { id: string })[] = [
   },
   {
     type: 'group',
-    id: 'organization',
-    label: 'Organization management',
-    labelId: 'nav.organizationManagement',
-    icon: productIcons.organizationManagement,
-    children: [
-      { href: '/settings/members', label: 'Members', labelId: 'nav.members', icon: productIcons.members },
-      { href: '/settings/workspaces', label: 'Workspaces', labelId: 'nav.workspaces', icon: productIcons.workspace },
-      {
-        href: '/settings/organization',
-        label: 'Organization profile',
-        labelId: 'nav.organizationProfile',
-        icon: productIcons.organizationProfile,
-      },
-    ],
-  },
-  {
-    type: 'group',
     id: 'personal',
     label: 'Personal settings',
     labelId: 'account.personalSettings',
     icon: productIcons.personalSettings,
     children: [
-      { href: '/settings/profile', label: 'Profile', labelId: 'nav.profile', icon: productIcons.profile },
       {
         href: '/settings/appearance',
         label: 'Appearance and language',
@@ -76,11 +42,7 @@ export const settingsGroups: (NavGroupItem & { id: string })[] = [
   },
 ];
 
-export function canAccessSettings(href: string, account: AuthAccount | null | undefined, orgUuid?: string) {
-  if (href === '/usage' || href === '/cost')
-    return canViewAnalytics(account, orgUuid, href === '/usage' ? 'usage:view' : 'cost:view');
-  if (href === '/settings/members') return canManageMembers(account, orgUuid);
-  if (['/settings/organization', '/settings/workspaces'].includes(href)) return canManageOrganization(account, orgUuid);
+export function canAccessSettings(_href: string, _account: AuthAccount | null | undefined, _orgUuid?: string) {
   return true;
 }
 
@@ -94,11 +56,7 @@ export function visibleSettingsGroups(account: AuthAccount | null | undefined, o
 }
 
 export function settingsItem(path: string) {
-  const canonicalPath = isActivePath(path, '/settings/llm')
-    ? '/settings/llm'
-    : isActivePath(path, '/telemetry')
-      ? '/settings/telemetry'
-      : path;
+  const canonicalPath = isActivePath(path, '/telemetry') ? '/settings/telemetry' : path;
   return settingsGroups
     .flatMap((group) => group.children.map((item) => ({ ...item, group })))
     .find((item) =>
@@ -106,22 +64,31 @@ export function settingsItem(path: string) {
     );
 }
 
+function isWorkspaceTelemetryPath(path: string) {
+  return /^\/settings\/workspaces\/[^/]+\/telemetry(\/|$)/.test(path);
+}
+
 export function isSettingsPath(path: string) {
-  if (/^\/settings\/workspaces\/[^/]+\/(webhooks|mcp-tunnels)(\/|$)/.test(path)) return false;
   return (
-    path.startsWith('/settings/') ||
-    Boolean(settingsItem(path)) ||
-    ['/llm-models', '/members', '/telemetry', '/billing'].includes(path) ||
-    /^\/workspaces\/[^/]+\/llm-models/.test(path)
+    path === '/settings/appearance' ||
+    path === '/settings/telemetry' ||
+    isWorkspaceTelemetryPath(path) ||
+    isActivePath(path, '/telemetry')
   );
 }
 
 export function settingScope(path: string) {
-  if (isActivePath(path, '/settings/llm')) return 'organization';
-  if (path === '/billing' || isActivePath(path, '/telemetry')) return 'organization';
-  if (path === '/usage' || path === '/cost' || /^\/workspaces\/[^/]+\/cost/.test(path)) return 'organization';
-  if (path === '/settings/profile' || path === '/settings/appearance') return 'personal';
-  if (path.startsWith('/settings/') && !/^\/settings\/workspaces\/[^/]+\//.test(path)) return 'organization';
+  if (path === '/settings/appearance') return 'personal';
+  if (
+    path === '/settings/telemetry' ||
+    isWorkspaceTelemetryPath(path) ||
+    isActivePath(path, '/telemetry') ||
+    path === '/usage' ||
+    path.startsWith('/usage/') ||
+    path === '/observability' ||
+    path.startsWith('/observability/')
+  )
+    return 'organization';
   return 'workspace';
 }
 

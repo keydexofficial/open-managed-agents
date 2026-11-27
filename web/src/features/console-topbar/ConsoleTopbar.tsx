@@ -1,13 +1,10 @@
-import { useContext } from 'react';
 import { BookOpen, Menu } from 'lucide-react';
 import { Button, ButtonLink } from '../../shared/ui/button';
 import { useSidebar } from '../../shared/ui/sidebar';
 import { useI18n } from '../../shared/i18n';
 import { documentationHref } from '../../shared/documentation';
 import { isPlainNavigationClick } from '../../shared/navigation/navigation-paths';
-import { AuthContext } from '../../shared/auth/context';
 import { ConsoleSearch } from '../console-search/ConsoleSearch';
-import { InvitationNotifications } from '../organizations/InvitationNotifications';
 
 export function ConsoleTopbar({
   currentPath,
@@ -17,8 +14,6 @@ export function ConsoleTopbar({
   onNavigate?: (href: string) => void | Promise<void>;
 }) {
   const { msg, locale } = useI18n();
-  const auth = useContext(AuthContext);
-  const platformAdmin = currentPath.startsWith('/platform-admin');
   const homeHref = '/dashboard';
   const { isMobile, toggleSidebar } = useSidebar();
   return (
@@ -61,7 +56,6 @@ export function ConsoleTopbar({
           <BookOpen className="size-4" />
           <span className="hidden lg:inline">{msg('nav.documentation', 'Documentation')}</span>
         </ButtonLink>
-        {auth && !platformAdmin && <InvitationNotifications />}
       </div>
     </header>
   );

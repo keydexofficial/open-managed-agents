@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/superduck-ai/open-managed-agents/internal/billing"
 	"github.com/superduck-ai/open-managed-agents/internal/db"
 	"github.com/superduck-ai/open-managed-agents/internal/secrets"
 )
@@ -51,6 +53,8 @@ func (e *AmbiguousModelError) Is(target error) bool {
 
 type Catalog struct {
 	providers []db.LLMProvider
+	aliases   map[string]string
+	prices    map[string]billing.ModelPrice
 }
 
 type CatalogModel struct {
@@ -59,6 +63,9 @@ type CatalogModel struct {
 }
 
 func (m CatalogModel) QualifiedModelID() string {
+	if m.Provider.Slug == "" {
+		return m.UpstreamModelID
+	}
 	return QualifiedModelID(m.Provider.Slug, m.UpstreamModelID)
 }
 
@@ -66,32 +73,37 @@ func NewCatalog(providers []db.LLMProvider) Catalog {
 	return Catalog{providers: providers}
 }
 
-func LoadCatalog(ctx context.Context, database *db.DB, organizationUUID string) (Catalog, error) {
-	if database == nil {
-		return Catalog{}, ErrNotConfigured
-	}
-	providers, err := database.ListLLMProviders(ctx, organizationUUID)
-	if err != nil {
-		return Catalog{}, err
-	}
-	catalog := Catalog{providers: providers}
-	if len(providers) == 0 {
-		return Catalog{}, ErrNotConfigured
-	}
-	return catalog, nil
+func (c Catalog) Prices() map[string]billing.ModelPrice {
+	return c.prices
+}
+
+func LoadCatalog(ctx context.Context, _ *db.DB, _ string) (Catalog, error) {
+	return gatewayCatalog(ctx)
 }
 
 func (c Catalog) ModelIDs() []string {
 	models := make([]string, 0)
 	for _, provider := range c.providers {
 		for _, modelID := range provider.Models.IDs() {
-			models = append(models, QualifiedModelID(provider.Slug, modelID))
+			if provider.Slug == "" {
+				models = append(models, modelID)
+			} else {
+				models = append(models, QualifiedModelID(provider.Slug, modelID))
+			}
 		}
 	}
-	return models
+	aliases := make([]string, 0, len(c.aliases))
+	for alias := range c.aliases {
+		aliases = append(aliases, alias)
+	}
+	sort.Strings(aliases)
+	return append(models, aliases...)
 }
 
 func (c Catalog) Lookup(modelID string) (CatalogModel, error) {
+	if canonical, ok := c.aliases[modelID]; ok && canonical != modelID {
+		return c.Lookup(canonical)
+	}
 	if slug, upstreamModelID, ok := ParseModelRef(modelID); ok {
 		for _, provider := range c.providers {
 			if provider.Slug == slug && slices.Contains(provider.Models.IDs(), upstreamModelID) {
@@ -124,33 +136,8 @@ func Resolve(
 	secretService *secrets.Service,
 	organizationUUID, modelID string,
 ) (Upstream, error) {
-	if secretService == nil {
-		return Upstream{}, ErrNotConfigured
-	}
-	catalog, err := LoadCatalog(ctx, database, organizationUUID)
-	if err != nil {
-		return Upstream{}, err
-	}
-	selected, err := catalog.Lookup(modelID)
-	if err != nil {
-		return Upstream{}, err
-	}
-	provider := selected.Provider
-	if provider.SecretEnvelope == nil {
-		return Upstream{}, fmt.Errorf("open LLM provider API key: %w", db.ErrIncompleteLLMProviderSecret)
-	}
-	plaintext, err := secretService.Open(ctx, SecretBinding(provider), *provider.SecretEnvelope)
-	if err != nil {
-		return Upstream{}, fmt.Errorf("open LLM provider API key: %w", err)
-	}
-	defer clear(plaintext)
-	return Upstream{
-		APIBackend:       provider.APIBackend,
-		BaseURL:          provider.BaseURL,
-		APIKey:           string(plaintext),
-		ModelID:          selected.UpstreamModelID,
-		QualifiedModelID: selected.QualifiedModelID(),
-	}, nil
+	_ = secretService
+	return resolveGateway(ctx, database, organizationUUID, modelID)
 }
 
 func ListModelIDs(ctx context.Context, database *db.DB, organizationUUID string) ([]string, error) {

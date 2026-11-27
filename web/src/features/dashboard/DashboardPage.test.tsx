@@ -188,8 +188,6 @@ describe('Dashboard i18n', () => {
   test.each(['en', 'zh-CN'] as const)('does not simulate saved Claude Code permissions in %s', (locale) => {
     resetTestDom('https://oma.duck.ai/claude-code/settings');
     renderDashboardPage(<DashboardPage section="claude-code-settings" />, undefined, locale);
-    const viewMembers = screen.getByRole('link', { name: locale === 'en' ? 'View members' : '查看成员' });
-    expect(viewMembers.getAttribute('href')).toBe('/settings/members');
     expect(
       screen.getByText(locale === 'en' ? 'Claude Code settings are not connected.' : 'Claude Code 设置尚未接入。'),
     ).toBeTruthy();
@@ -212,18 +210,6 @@ describe('Dashboard i18n', () => {
         expect(screen.getByRole('heading', { name: locale === 'en' ? 'Billing' : '账单' })).toBeTruthy();
       page.unmount();
     }
-  });
-
-  test('directs default workspace member management to organization settings', async () => {
-    resetTestDom('https://oma.duck.ai/members');
-    const api = mockOrganizationMembersApi();
-    renderDashboardPage(<DashboardPage section="members" />);
-    expect(await screen.findByRole('heading', { name: 'Members' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Go to organization settings' }).getAttribute('href')).toBe(
-      '/settings/members',
-    );
-    expect(screen.queryByRole('button', { name: 'Invite' })).toBeNull();
-    expect(api.requests).toEqual([]);
   });
 
   test('uses the shared workspace webhooks surface on the manage webhooks route', async () => {

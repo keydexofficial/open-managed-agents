@@ -18,10 +18,6 @@ export function workspaceColor(workspace?: Pick<Workspace, 'display_color' | 'co
   return workspaceColors.find((color) => color.value === value)?.displayValue ?? 'var(--violet-9)';
 }
 
-export function workspaceApiKeysPath(workspaceId: string) {
-  return `/settings/workspaces/${encodeURIComponent(workspaceId || 'default')}/keys`;
-}
-
 export function workspaceWebhooksPath(workspaceId: string) {
   return `/settings/workspaces/${encodeURIComponent(workspaceId || 'default')}/webhooks`;
 }
@@ -63,28 +59,20 @@ export function buildCreateWorkspaceInput(name: string, displayColor: string): C
 // 切换作用域时丢弃旧资源 ID、筛选条件和详情标签，避免请求其他工作区的资源。
 export function workspaceSwitchPath(currentPath: string, workspaceId: string) {
   const path = currentPath.split(/[?#]/)[0];
-  if (
-    path === '/llm-models' ||
-    path === '/settings/llm/organization' ||
-    /^\/(?:settings\/)?workspaces\/[^/]+\/(?:llm|llm-models)$/.test(path)
-  )
-    return '/settings/llm';
   const scope = `/workspaces/${encodeURIComponent(workspaceId || 'default')}`;
-  const settings = path.match(/^\/settings\/workspaces\/[^/]+\/(keys|webhooks|telemetry|mcp-tunnels|llm)(?:\/|$)/);
+  const settings = path.match(/^\/settings\/workspaces\/[^/]+\/(webhooks|telemetry|mcp-tunnels)(?:\/|$)/);
   if (settings) return `/settings${scope}/${settings[1]}`;
   const scoped = path.match(/^\/workspaces\/[^/]+\/([^/]+)/);
   if (scoped) return `${scope}/${scoped[1]}`;
   const section = path.split('/')[1];
   if (section === 'workbench') return '/workbench';
   const aliases: Record<string, string> = {
-    'api-keys': 'keys',
     webhooks: 'webhooks',
     quickstart: 'agent-quickstart',
     'credential-vaults': 'vaults',
   };
-  if (section === 'api-keys' || section === 'webhooks') return `/settings${scope}/${aliases[section]}`;
+  if (section === 'webhooks') return `/settings${scope}/${aliases[section]}`;
   const workspaceSections = [
-    'llm-models',
     'playground',
     'files',
     'skills',
@@ -99,7 +87,6 @@ export function workspaceSwitchPath(currentPath: string, workspaceId: string) {
     'channels',
     'memory-stores',
     'dreams',
-    'cost',
     'logs',
   ];
   if (aliases[section] || workspaceSections.includes(section)) return `${scope}/${aliases[section] || section}`;

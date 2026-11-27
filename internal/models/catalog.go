@@ -37,10 +37,17 @@ func newModelResponse(selected llmproviders.CatalogModel) modelResponse {
 			break
 		}
 	}
+	var maxInputTokens, maxTokens *int
+	if len(selected.Provider.Models) > 0 {
+		maxInputTokens = selected.Provider.Models[0].ContextWindow
+		maxTokens = selected.Provider.Models[0].MaxOutputTokens
+	}
 	return modelResponse{
-		Type:        "model",
-		ID:          modelID,
-		DisplayName: name,
-		CreatedAt:   unknownModelCreatedAt,
+		Type:           "model",
+		ID:             modelID,
+		DisplayName:    name,
+		CreatedAt:      unknownModelCreatedAt,
+		MaxInputTokens: maxInputTokens,
+		MaxTokens:      maxTokens,
 	}
 }

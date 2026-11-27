@@ -15,7 +15,6 @@ import (
 	"github.com/superduck-ai/open-managed-agents/internal/config"
 	"github.com/superduck-ai/open-managed-agents/internal/db"
 	"github.com/superduck-ai/open-managed-agents/internal/platform"
-	"github.com/superduck-ai/open-managed-agents/internal/secretservice"
 	"github.com/superduck-ai/yourbatis"
 	"uuid"
 )
@@ -88,13 +87,6 @@ func TestAPIKeyRecoveryPostgreSQL(t *testing.T) {
 	if err := reconcileAPIKeys(t.Context(), database, spec, &state, &credentials, Options{}); err != nil {
 		t.Fatal(err)
 	}
-	t.Run("provider slugs support shared model ids and retries", func(t *testing.T) {
-		vault, err := secretservice.New(cfg.Vault.MasterKey)
-		if err != nil {
-			t.Fatal(err)
-		}
-		testProviderRecovery(t, database, vault, layout, &state)
-	})
 	t.Run("default environments recover committed creation", func(t *testing.T) {
 		if err := SaveState(layout, state); err != nil {
 			t.Fatal(err)

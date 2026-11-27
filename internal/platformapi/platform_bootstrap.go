@@ -16,7 +16,7 @@ type bootstrapAccountStore interface {
 
 type PlatformAccessResolver func(context.Context, platformsession.Session) (PlatformAccess, error)
 
-func handleBootstrap(store OrganizationStore, resolveAccess PlatformAccessResolver) http.HandlerFunc {
+func handleBootstrap(store OrganizationStore, resolveAccess PlatformAccessResolver, externalLoginURL string) http.HandlerFunc {
 	bootstrapStore, _ := store.(bootstrapAccountStore)
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -55,6 +55,7 @@ func handleBootstrap(store OrganizationStore, resolveAccess PlatformAccessResolv
 			organizationAccess = &OrganizationAccess{Source: principal.OrganizationAccessSource, Organization: OrganizationAccessOrganization{UUID: organization.UUID, Name: organization.Name}, OrganizationRole: principal.WorkspaceAccess.OrganizationRole, WorkspaceRole: principal.WorkspaceAccess.Role}
 		}
 		response := buildBootstrapCompatibilityResponse(account, orgUUID != "", bootstrapGrowthbookHashingAlgorithm(r))
+		response.ExternalLoginURL = externalLoginURL
 		response.PlatformAccess = platformAccess
 		response.OrganizationAccess = organizationAccess
 		if principal, ok := auth.PrincipalFromContext(r.Context()); ok {

@@ -12,7 +12,6 @@ import (
 
 func reconcileAPIKeys(ctx context.Context, database *db.DB, spec Spec, state *State, credentials *Credentials, opts Options) error {
 	organizationUUID := state.Organization.UUID
-	userUUID := state.User.UUID
 	byWorkspace := map[string]*WorkspaceState{}
 	for i := range state.Workspaces {
 		byWorkspace[state.Workspaces[i].Ref] = &state.Workspaces[i]
@@ -22,7 +21,7 @@ func reconcileAPIKeys(ctx context.Context, database *db.DB, spec Spec, state *St
 		if workspace == nil {
 			return fmt.Errorf("workspace %q missing from state", workspaceSpec.Ref)
 		}
-		keys, err := reconcileWorkspaceAPIKeys(ctx, database, organizationUUID, userUUID, *workspace, workspaceSpec, credentials, opts)
+		keys, err := reconcileWorkspaceAPIKeys(ctx, database, organizationUUID, state.User.ExternalID, *workspace, workspaceSpec, credentials, opts)
 		if err != nil {
 			return err
 		}
@@ -31,7 +30,7 @@ func reconcileAPIKeys(ctx context.Context, database *db.DB, spec Spec, state *St
 	return nil
 }
 
-func reconcileWorkspaceAPIKeys(ctx context.Context, database *db.DB, organizationUUID, userUUID string, workspace WorkspaceState, spec WorkspaceSpec, credentials *Credentials, opts Options) ([]APIKeyState, error) {
+func reconcileWorkspaceAPIKeys(ctx context.Context, database *db.DB, organizationUUID, userExternalID string, workspace WorkspaceState, spec WorkspaceSpec, credentials *Credentials, opts Options) ([]APIKeyState, error) {
 	registered := map[string]APIKeyState{}
 	for _, key := range workspace.APIKeys {
 		registered[key.Ref] = key
@@ -52,13 +51,13 @@ func reconcileWorkspaceAPIKeys(ctx context.Context, database *db.DB, organizatio
 			if !stateKey.Pending {
 				return nil, fmt.Errorf("registered api key %s was deleted; refusing to recreate it", externalID)
 			}
-			if _, createErr := database.CreateConsoleAPIKeyWithRawKey(ctx, platform.CreateConsoleAPIKeyInput{
-				OrgUUID:            organizationUUID,
-				WorkspaceUUID:      workspace.UUID,
-				WorkspaceDisplayID: workspace.ExternalID,
-				Name:               keySpec.Name,
-				CreatedByUserUUID:  &userUUID,
-			}, externalID, credential.Key); createErr != nil {
+			if createErr := database.UpsertDevAPIKey(ctx, db.DevAPIKey{
+				ExternalID:  externalID,
+				Token:       credential.Key,
+				Description: keySpec.Name,
+				ProjectID:   workspace.ExternalID,
+				UserID:      userExternalID,
+			}); createErr != nil {
 				return nil, createErr
 			}
 			stored, lookupErr := database.GetAdminAPIKey(ctx, organizationUUID, externalID)
@@ -84,7 +83,13 @@ func reconcileWorkspaceAPIKeys(ctx context.Context, database *db.DB, organizatio
 			if !opts.Update {
 				return nil, fmt.Errorf("api key %q name %q differs from init file %q; rerun with --update", keySpec.Ref, existing.Name, keySpec.Name)
 			}
-			if err := database.UpdateAdminAPIKey(ctx, organizationUUID, externalID, true, keySpec.Name, false, ""); err != nil {
+			if err := database.UpsertDevAPIKey(ctx, db.DevAPIKey{
+				ExternalID:  externalID,
+				Token:       credential.Key,
+				Description: keySpec.Name,
+				ProjectID:   workspace.ExternalID,
+				UserID:      userExternalID,
+			}); err != nil {
 				return nil, err
 			}
 		}

@@ -50,6 +50,7 @@ type BootstrapCompatibilityResponse struct {
 	OrganizationAccess       *OrganizationAccess    `json:"organization_access"`
 	PlatformAccess           PlatformAccess         `json:"platform_access"`
 	CSRFToken                string                 `json:"csrf_token"`
+	ExternalLoginURL         string                 `json:"external_login_url,omitempty"`
 	Account                  *Account               `json:"account"`
 	Statsig                  *BootstrapStatsig      `json:"statsig,omitempty"`
 	Growthbook               *BootstrapGrowthbook   `json:"growthbook,omitempty"`

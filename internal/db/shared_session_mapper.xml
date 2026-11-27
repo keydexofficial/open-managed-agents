@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mapper namespace="SharedSessionMapper">
+    <select id="FindMembership" resultType="sharedSessionMembershipRow">
+        SELECT u.uuid AS user_uuid,
+            u.external_id AS user_external_id,
+            u.organization_uuid AS organization_uuid
+        FROM users u
+        JOIN organizations o ON o.uuid = u.organization_uuid
+        WHERE u.deleted_at IS NULL
+        AND (
+            (#{params.ExternalUserID} &lt;&gt; '' AND u.external_id = #{params.ExternalUserID})
+            OR (#{params.Email} &lt;&gt; '' AND LOWER(u.email) = LOWER(#{params.Email}))
+        )
+        ORDER BY o.is_personal DESC, o.created_at ASC, o.uuid ASC
+        LIMIT 1
+    </select>
+</mapper>

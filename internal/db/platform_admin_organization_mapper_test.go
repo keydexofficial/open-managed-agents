@@ -54,7 +54,7 @@ func TestPlatformAdminOrganizationMapperBindings(t *testing.T) {
 				t.Fatalf("创建结果扫描错误：%+v", row)
 			}
 			return err
-		}, mapperTestResponse{columns: []string{"uuid", "creation_request_hash"}, rows: [][]driver.Value{{"org", request.Hash}}}, []any{request.Name, request.AccountUUID, request.Key, request.Hash}, yourbatis.StatementInsert, []string{"VALUES ($1, $2, $3, $4)", "ON CONFLICT (creation_account_uuid, creation_idempotency_key) DO NOTHING", "RETURNING uuid, creation_request_hash"}},
+		}, mapperTestResponse{columns: []string{"uuid", "creation_request_hash"}, rows: [][]driver.Value{{"org", request.Hash}}}, []any{request.Name, request.AccountUUID, request.Key, request.Hash, request.AccountUUID, request.Key}, yourbatis.StatementInsert, []string{"SELECT $1, $2, $3, $4", "WHERE NOT EXISTS", "creation_account_uuid = $5", "creation_idempotency_key = $6", "RETURNING uuid, creation_request_hash"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			failure := errors.New("执行失败")
@@ -68,7 +68,7 @@ func TestPlatformAdminOrganizationMapperBindings(t *testing.T) {
 			}
 			assertMapperTestExecution(t, executor, "PlatformAdminOrganizationMapper."+tc.name, tc.kind, tc.args, tc.fragments...)
 			for i, arg := range executor.bound.Args {
-				sensitive := tc.name == "Insert" && i >= 2 || tc.name == "FindCreation" && i == 1
+				sensitive := (tc.name == "Insert" && (i == 2 || i == 3 || i == 5)) || tc.name == "FindCreation" && i == 1
 				if arg.Sensitive != sensitive {
 					t.Fatalf("参数敏感标记：%s %d", tc.name, i)
 				}

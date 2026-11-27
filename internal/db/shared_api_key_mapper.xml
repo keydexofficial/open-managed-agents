@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mapper namespace="SharedAPIKeyMapper">
+    <insert id="Insert" result="returning" resultType="string">
+        WITH target AS (
+            SELECT p.id AS project_id,
+                COALESCE(
+                    (SELECT uo.user_id FROM public."user_organization" uo
+                     WHERE uo.uuid = #{params.CreatedByUserUUID}
+                       AND uo.organization_id = o.id),
+                    (SELECT uo.user_id FROM public."user_organization" uo
+                     WHERE uo.organization_id = o.id
+                     ORDER BY CASE uo.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
+                         uo.created_at ASC, uo.id ASC
+                     LIMIT 1)
+                ) AS user_id
+            FROM public."project" p
+            JOIN public."organization" o ON o.id = p.organization_id
+            WHERE o.uuid = #{params.OrganizationUUID}
+              AND p.uuid = #{params.WorkspaceUUID}
+              AND COALESCE(p.status, 'active') = 'active'
+        )
+        INSERT INTO public."api_key" (id, uuid, token, description, status, project_id, created_by)
+        SELECT #{params.ExternalID}, #{params.UUID}, #{params.Token,sensitive=true},
+            #{params.Description}, 'active', target.project_id, target.user_id
+        FROM target
+        WHERE target.user_id IS NOT NULL
+        RETURNING id
+    </insert>
+
+    <update id="UpdateByExternalID" result="rows">
+        UPDATE public."api_key" a
+        SET description = CASE WHEN #{params.SetName} THEN #{params.Name} ELSE a.description END,
+            status = CASE WHEN #{params.SetStatus} THEN #{params.Status} ELSE a.status END,
+            updated_at = NOW()
+        FROM public."project" p
+        JOIN public."organization" o ON o.id = p.organization_id
+        WHERE a.project_id = p.id
+          AND o.uuid = #{params.OrganizationUUID}
+          AND a.id = #{params.ExternalID}
+    </update>
+
+    <update id="UpdateStatusByUUID" result="rows">
+        UPDATE public."api_key"
+        SET status = #{status}, updated_at = NOW()
+        WHERE uuid = #{apiKeyUUID}
+    </update>
+</mapper>

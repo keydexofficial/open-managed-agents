@@ -72,16 +72,12 @@ func (d *DB) RemoveOrgUser(ctx context.Context, orgUUID, userID, actorID string,
 			return err
 		}
 		userMapper := NewConsoleUserMapper(executor)
-		workspaceMemberMapper := NewConsoleWorkspaceMemberMapper(executor)
 		rowsAffected, err := userMapper.SoftDeleteOrganizationMember(ctx, params)
 		if err != nil {
 			return err
 		}
 		if rowsAffected == 0 {
 			return nil
-		}
-		if err := workspaceMemberMapper.SoftDeleteByOrganizationUser(ctx, params); err != nil {
-			return err
 		}
 		removed = true
 		return nil

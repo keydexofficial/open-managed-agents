@@ -40,9 +40,7 @@ const english = {
   integrationSubtitle: 'Test here with your signed-in account, or use these requests in your application.',
   apiCalls: 'Application API calls',
   key: 'Prepare an API key',
-  keyHint:
-    'Open API keys for the current workspace to create a key, or use an existing one. Replace YOUR_API_KEY in the examples.',
-  keyLink: 'Go to API keys',
+  keyHint: 'Create or manage API keys in your LangRouter dashboard, then replace YOUR_API_KEY in the examples.',
   createSession: 'Create a session',
   createSessionHint:
     'Run this request first to create a conversation with this Agent and environment. The response id is the Session ID used in requests 2 and 3; no Session ID is needed here.',
@@ -138,8 +136,7 @@ const chinese: typeof english = {
   integrationSubtitle: '使用当前登录账号在线测试，或将这些请求接入你的应用。',
   apiCalls: '应用 API 调用',
   key: '准备 API 密钥',
-  keyHint: '前往当前工作区的「API 密钥」页面创建密钥，也可以使用已有密钥。将示例中的 YOUR_API_KEY 替换为你的密钥。',
-  keyLink: '前往 API 密钥页面',
+  keyHint: '在 LangRouter 控制台创建或管理 API 密钥，然后将示例中的 YOUR_API_KEY 替换为你的密钥。',
   createSession: '创建会话',
   createSessionHint:
     '先执行此请求，为当前 Agent 和环境创建一次对话。响应中的 id 就是第 2、3 个请求需要的 Session ID；这一步不需要填写 Session ID。',

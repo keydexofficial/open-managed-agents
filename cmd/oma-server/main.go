@@ -462,6 +462,10 @@ func initializeDatabase(ctx context.Context, cfg config.Config, database *db.DB,
 	} else {
 		logger.Info("database auto migration disabled", "env", cfg.Env)
 	}
+	if cfg.ExternalIntegration.Enabled {
+		logger.Info("database seed skipped for shared LangRouter database")
+		return nil
+	}
 	if err := database.Seed(ctx, cfg.Bootstrap); err != nil {
 		return fmt.Errorf("seed database: %w", err)
 	}

@@ -1,5 +1,8 @@
 # LLM 模型页
 
+> 状态：2026-11-26 架构收敛后，OMA 控制台不再提供 `/settings/llm`、组织成员/工作区/资料、Workspace API keys、`/settings/profile`、Usage/Cost 与邀请页面；登录统一走 LangRouter SSO，API key 由 LangRouter dashboard 管理。本文保留历史记录，当前契约见 [external-identity-integration.md](../external-identity-integration.md)。
+
+
 ## 页面模型
 
 LLM 模型页是组织的统一模型目录。所有组织成员均可查看、使用全部模型，并创建自己的 Provider。

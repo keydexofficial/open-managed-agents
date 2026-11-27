@@ -82,6 +82,10 @@ func requestRecord(request *http.Request, principal auth.Principal, source strin
 	if principal.UserUUID != "" {
 		record.UserUUID = new(principal.UserUUID)
 	}
+	if principal.PublicSessionUUID != "" {
+		record.SessionUUID = new(principal.PublicSessionUUID)
+		record.SessionExternalID = principal.PublicSessionExternalID
+	}
 	if request.GetBody == nil {
 		return record, missingRequestBody()
 	}

@@ -138,14 +138,14 @@ func TestLoadCredentialsRejectsIncompleteFile(t *testing.T) {
 func TestInterruptedInitRetainsIdentity(t *testing.T) {
 	repo := t.TempDir()
 	initGitRepo(t, repo)
-	first, err := loadRunState(repo, "/tmp/init.yaml", config.Config{}, Spec{}, ModelProvidersSpec{}, func() {})
+	first, err := loadRunState(repo, "/tmp/init.yaml", config.Config{}, Spec{}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := SaveCredentials(first.layout, Credentials{EnvID: first.binding.EnvID, BrainClaimToken: "test-token"}); err != nil {
 		t.Fatal(err)
 	}
-	second, err := loadRunState(repo, "/tmp/init.yaml", config.Config{}, Spec{}, ModelProvidersSpec{}, func() {})
+	second, err := loadRunState(repo, "/tmp/init.yaml", config.Config{}, Spec{}, func() {})
 	if err != nil {
 		t.Fatalf("resume interrupted initialization: %v", err)
 	}
@@ -157,7 +157,7 @@ func TestInterruptedInitRetainsIdentity(t *testing.T) {
 func TestMovedWorktreeRefreshesBinding(t *testing.T) {
 	repo := t.TempDir()
 	initGitRepo(t, repo)
-	first, err := loadRunState(repo, "/tmp/old.yaml", config.Config{}, Spec{}, ModelProvidersSpec{}, func() {})
+	first, err := loadRunState(repo, "/tmp/old.yaml", config.Config{}, Spec{}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestMovedWorktreeRefreshesBinding(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(moved) })
-	second, err := loadRunState(moved, "/tmp/new.yaml", config.Config{}, Spec{}, ModelProvidersSpec{}, func() {})
+	second, err := loadRunState(moved, "/tmp/new.yaml", config.Config{}, Spec{}, func() {})
 	if err != nil {
 		t.Fatal(err)
 	}

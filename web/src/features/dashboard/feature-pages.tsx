@@ -1,13 +1,12 @@
-import { Activity, KeyRound, Plus, Tags, TerminalSquare } from 'lucide-react';
+import { Activity, Tags, TerminalSquare } from 'lucide-react';
 import { placeholderIcons } from '../../shared/navigation/navigation';
-import { useAuth } from '../../shared/auth/context';
 import { useI18n } from '../../shared/i18n';
 import { Button, ButtonLink } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader } from '@/shared/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
-import { ConsolePageFrame, ControlRow, DataTable, EmptyState, PanelCard, PrimaryAction } from './frame';
-import { formatRole, titleize } from './model';
+import { ConsolePageFrame, ControlRow, EmptyState, PanelCard } from './frame';
+import { titleize } from './model';
 
 const workbenchModelOptions = [
   { value: 'sonnet-4-6', label: 'Claude Sonnet 4.6' },
@@ -24,7 +23,6 @@ export function WorkbenchPage() {
     <ConsolePageFrame
       title="Workbench"
       description="Test prompts against Claude models before moving them into production."
-      actions={<PrimaryAction href="/settings/workspaces/default/keys" icon={KeyRound} label="Get API key" />}
     >
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
         <Card className="min-h-[500px] gap-0 rounded-lg p-4">
@@ -81,32 +79,6 @@ export function PlaygroundPage() {
   );
 }
 
-export function MembersPage() {
-  const { msg } = useI18n();
-  const { account } = useAuth();
-  const primaryMembership = account?.memberships?.[0];
-  const displayName =
-    account?.display_name ||
-    account?.full_name ||
-    account?.email_address?.split('@')[0] ||
-    msg('members.currentUser', 'Current user');
-  const emailAddress = account?.email_address || msg('members.unknownEmail', 'Unknown email');
-  const role = formatRole(primaryMembership?.role, msg);
-
-  return (
-    <ConsolePageFrame
-      title={msg('members.title', 'Members')}
-      eyebrow="1"
-      actions={<PrimaryAction href="/members/invite" icon={Plus} label={msg('members.invite', 'Invite')} />}
-    >
-      <DataTable
-        columns={[msg('common.name', 'Name'), msg('members.email', 'Email'), msg('members.role', 'Role')]}
-        rows={[[displayName, emailAddress, role]]}
-      />
-    </ConsolePageFrame>
-  );
-}
-
 export function ClaudeCodeUsagePage() {
   const { msg } = useI18n();
 
@@ -127,11 +99,7 @@ export function ClaudeCodeSettingsPage() {
       <EmptyState
         icon={TerminalSquare}
         title={msg('claudeCode.settings.unavailable', 'Claude Code settings are not connected.')}
-      >
-        <ButtonLink href="/settings/members" variant="outline">
-          {msg('claudeCode.settings.viewMembers', 'View members')}
-        </ButtonLink>
-      </EmptyState>
+      />
     </ConsolePageFrame>
   );
 }

@@ -13,7 +13,6 @@ const catalog: BuilderCatalog = {
   agents: [],
   capabilities: [],
   environments: [],
-  providers: [],
   directory: [],
   skills: [],
 };

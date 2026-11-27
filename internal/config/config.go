@@ -52,6 +52,7 @@ func Load() (Config, error) {
 
 	normalizeEnvironmentPrebuildConfig(&cfg.EnvironmentPrebuilds)
 	normalizeEnvironmentManagerArtifact(&cfg.EnvironmentRunner.ManagerArtifact)
+	normalizeExternalIntegration(&cfg.ExternalIntegration)
 
 	if err := resolveConfigPaths(&cfg, configFileDirectory(configPath)); err != nil {
 		return Config{}, err
@@ -167,7 +168,100 @@ func validate(cfg Config) error {
 	if err := validateEnvironmentManagerArtifact(cfg.EnvironmentRunner.ManagerArtifact); err != nil {
 		return err
 	}
+	if err := validateExternalIntegration(cfg.Env, cfg.ExternalIntegration); err != nil {
+		return err
+	}
 	return validateCodeSessionUpstreamProxyMITMConfig(cfg.CodeSession)
+}
+
+func normalizeExternalIntegration(cfg *ExternalIntegrationConfig) {
+	if cfg == nil {
+		return
+	}
+	cfg.Issuer = strings.TrimSpace(cfg.Issuer)
+	cfg.APIBaseURL = strings.TrimRight(strings.TrimSpace(cfg.APIBaseURL), "/")
+	cfg.GatewayBaseURL = strings.TrimRight(strings.TrimSpace(cfg.GatewayBaseURL), "/")
+	cfg.LoginURL = strings.TrimSpace(cfg.LoginURL)
+	cfg.SessionCookieDomain = strings.TrimSpace(cfg.SessionCookieDomain)
+	for i, name := range cfg.SessionCookieNames {
+		cfg.SessionCookieNames[i] = strings.TrimSpace(name)
+	}
+	if cfg.Issuer == "" {
+		cfg.Issuer = "langrouter"
+	}
+	if cfg.RequestTimeout <= 0 {
+		cfg.RequestTimeout = 5 * time.Second
+	}
+	if cfg.SessionTTL <= 0 {
+		cfg.SessionTTL = 24 * time.Hour
+	}
+	if len(cfg.SessionCookieNames) == 0 {
+		cfg.SessionCookieNames = []string{"better-auth.session_token", "__Secure-better-auth.session_token"}
+	}
+}
+
+func validateExternalIntegration(environment string, cfg ExternalIntegrationConfig) error {
+	if !cfg.Enabled {
+		return nil
+	}
+	if cfg.Issuer == "" {
+		return errors.New("external_integration.issuer is required")
+	}
+	if err := validateExternalOrigin("external_integration.api_base_url", environment, cfg.APIBaseURL); err != nil {
+		return err
+	}
+	if err := validateExternalOrigin("external_integration.gateway_base_url", environment, cfg.GatewayBaseURL); err != nil {
+		return err
+	}
+	if cfg.LoginURL != "" {
+		if _, err := validateExternalURL("external_integration.login_url", environment, cfg.LoginURL); err != nil {
+			return err
+		}
+	}
+	if len(cfg.SessionCookieNames) == 0 {
+		return errors.New("external_integration.session_cookie_names is required")
+	}
+	for _, name := range cfg.SessionCookieNames {
+		if name == "" {
+			return errors.New("external_integration.session_cookie_names must not contain empty entries")
+		}
+	}
+	if cfg.RequestTimeout <= 0 || cfg.SessionTTL <= 0 {
+		return errors.New("external_integration timeout and session ttl must be positive")
+	}
+	return nil
+}
+
+func validateExternalOrigin(name, environment, raw string) error {
+	parsed, err := validateExternalURL(name, environment, raw)
+	if err != nil {
+		return err
+	}
+	if parsed.Path != "" && parsed.Path != "/" {
+		return fmt.Errorf("%s must be an HTTP(S) origin without a path", name)
+	}
+	return nil
+}
+
+func validateExternalURL(name, environment, raw string) (*url.URL, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, fmt.Errorf("%s is required", name)
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return nil, fmt.Errorf("%s must be an absolute HTTP(S) URL", name)
+	}
+	switch parsed.Scheme {
+	case "https":
+		return parsed, nil
+	case "http":
+		if environment != EnvironmentDev {
+			return nil, fmt.Errorf("%s must use HTTPS outside env dev", name)
+		}
+		return parsed, nil
+	default:
+		return nil, fmt.Errorf("%s must be an absolute HTTP(S) URL", name)
+	}
 }
 
 func validateNATSStreams(cfg NATSConfig) error {

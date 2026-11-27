@@ -2,31 +2,45 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
-	"slices"
 	"strings"
 
-	"github.com/superduck-ai/open-managed-agents/internal/devinit"
+	"go.yaml.in/yaml/v3"
 )
 
 func configuredVisionModel() (string, error) {
 	return configuredRealModel("VERIFY_BE_VISION_PROVIDERS", "VERIFY_BE_VISION_MODEL")
 }
 
+type verifyModelProvidersFile struct {
+	Version   int `yaml:"version"`
+	Providers []struct {
+		ModelIDs []string `yaml:"model_ids"`
+	} `yaml:"providers"`
+}
+
 func configuredRealModel(providersVariable, modelVariable string) (string, error) {
+	path := strings.TrimSpace(os.Getenv(providersVariable))
 	model := strings.TrimSpace(os.Getenv(modelVariable))
-	providers, err := devinit.LoadModelProviders(strings.TrimSpace(os.Getenv(providersVariable)))
+	data, err := os.ReadFile(path)
 	if err != nil {
+		return "", errors.New("model verification requires an explicit valid providers file")
+	}
+	var providers verifyModelProvidersFile
+	if err := yaml.Unmarshal(data, &providers); err != nil || providers.Version != 1 || len(providers.Providers) == 0 {
 		return "", errors.New("model verification requires an explicit valid providers file")
 	}
 	matches := 0
 	for _, provider := range providers.Providers {
-		if slices.Contains(provider.ModelIDs, model) {
-			matches++
+		for _, candidate := range provider.ModelIDs {
+			if strings.TrimSpace(candidate) == model {
+				matches++
+			}
 		}
 	}
 	if model == "" || matches != 1 {
-		return "", errors.New("configured model must identify a model in exactly one configured provider")
+		return "", fmt.Errorf("configured model must identify a model in exactly one configured provider")
 	}
 	return model, nil
 }

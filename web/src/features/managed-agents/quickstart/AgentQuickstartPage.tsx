@@ -1,4 +1,3 @@
-import { quickstartModelSetupHref } from '../../../shared/workspaces/model-setup-navigation';
 import { useEffect, useState } from 'react';
 import { useRouter } from '@tanstack/react-router';
 import { Tabs, TabsList, TabsTrigger } from '../../../shared/ui/tabs';
@@ -28,11 +27,7 @@ export function AgentQuickstartPage() {
   if (isModelConfigurationUnavailable(models.error) || (!models.isError && !models.data?.length)) {
     return (
       <div className="flex min-h-96 items-center justify-center">
-        <LLMProviderRequired
-          onConfigure={() =>
-            window.location.assign(quickstartModelSetupHref(activeWorkspaceId, window.location.search))
-          }
-        />
+        <LLMProviderRequired />
       </div>
     );
   }

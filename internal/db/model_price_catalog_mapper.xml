@@ -6,6 +6,15 @@
  OR (model NOT LIKE '~%' AND position('/' in model) > 0 AND substring(model from position('/' in model) + 1) IN <foreach collection="models" item="model" open="(" separator="," close=")">#{model}</foreach>)
  ) ORDER BY model
 </select>
+<select id="FindAll" result="many" resultType="modelPriceCatalogRow">
+ SELECT model,price FROM model_price_catalog ORDER BY source,model
+</select>
+<select id="FindAny" result="many" resultType="modelPriceCatalogRow">
+ SELECT model,price FROM model_price_catalog WHERE (
+ model IN <foreach collection="models" item="model" open="(" separator="," close=")">#{model}</foreach>
+ OR (model NOT LIKE '~%' AND position('/' in model) > 0 AND substring(model from position('/' in model) + 1) IN <foreach collection="models" item="model" open="(" separator="," close=")">#{model}</foreach>)
+ ) ORDER BY source,model
+</select>
 <insert id="Save">
  INSERT INTO model_price_catalog(source,model,price,original) VALUES (#{p.Source},#{p.Model},CAST(#{p.Price} AS jsonb),CAST(#{p.Original} AS jsonb))
 </insert>

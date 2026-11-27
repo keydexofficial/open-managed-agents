@@ -1,5 +1,7 @@
 # DB 与 Platform Auth 边界
 
+> 状态：2026-11-26 起 OMA 不再提供邮箱 magic-link/验证码登录。`/api/auth/send_magic_link`、`/api/auth/verify_magic_link` 及 `/auth/*` 别名已移除，登录统一走 LangRouter SSO；本文的邮箱登录细节仅保留作历史参考。当前身份集成见 [external-identity-integration.md](../external-identity-integration.md)。
+
 本文记录 DB 包和平台登录 provisioning 的职责边界。
 
 ## 包职责

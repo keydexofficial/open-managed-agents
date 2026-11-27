@@ -1,7 +1,5 @@
 import { z } from 'zod';
-import { isSettingsPath } from '../../shared/navigation/settings-navigation';
 import { normalizeReturnTo } from '../../shared/auth/redirects';
-import { quickstartModelSetupReturn } from '../../shared/workspaces/model-setup-navigation';
 import { workspaceIdFromPath, workspaceSwitchPath } from '../../shared/workspaces/presentation';
 
 const managementOriginSchema = z.object({ href: z.string(), workspaceId: z.string() });
@@ -10,6 +8,18 @@ function managementOriginKey(accountId: string | undefined, organizationId: stri
   return accountId && organizationId
     ? `oma.workspace-management.return:${JSON.stringify([accountId, organizationId])}`
     : null;
+}
+
+function isRetiredManagementPath(pathname: string) {
+  if (pathname.startsWith('/settings/workspaces/')) {
+    return !/\/(webhooks|mcp-tunnels)(\/|$)/.test(pathname);
+  }
+  return (
+    pathname.startsWith('/settings/') ||
+    pathname === '/billing' ||
+    pathname === '/llm-models' ||
+    pathname.endsWith('/llm-models')
+  );
 }
 
 export function readWorkspaceManagementOrigin(accountId: string | undefined, organizationId: string | undefined) {
@@ -21,7 +31,7 @@ export function readWorkspaceManagementOrigin(accountId: string | undefined, org
     if (
       stored.success &&
       normalizeReturnTo(stored.data.href) === stored.data.href &&
-      !isSettingsPath(new URL(stored.data.href, window.location.origin).pathname)
+      !isRetiredManagementPath(new URL(stored.data.href, window.location.origin).pathname)
     )
       return stored.data;
   } catch {
@@ -51,13 +61,12 @@ export function initialWorkspaceManagementOrigin(
   currentPath: string,
   managementPage: boolean,
 ) {
-  const setupReturn = managementPage ? quickstartModelSetupReturn(window.location.search, workspaceId) : null;
-  return setupReturn
-    ? { href: setupReturn, workspaceId }
-    : (readWorkspaceManagementOrigin(accountId, organizationId) ?? {
-        href: managementPage ? '/dashboard' : currentPath,
-        workspaceId: workspaceIdFromPath(currentPath) || workspaceId,
-      });
+  return (
+    readWorkspaceManagementOrigin(accountId, organizationId) ?? {
+      href: managementPage ? '/dashboard' : currentPath,
+      workspaceId: workspaceIdFromPath(currentPath) || workspaceId,
+    }
+  );
 }
 
 export function workspaceManagementReturnHref(origin: z.infer<typeof managementOriginSchema>, workspaceId: string) {

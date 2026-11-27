@@ -148,6 +148,22 @@
         AND (ak.expires_at IS NULL OR ak.expires_at &gt; NOW())
     </select>
 
+    <select id="FindActiveByToken" resultType="apiKeyAuthRow">
+        SELECT a.uuid, a.id AS external_id, o.uuid AS organization_uuid,
+            p.uuid AS workspace_uuid, p.id AS workspace_external_id,
+            COALESCE(CAST(uo.uuid AS text), '') AS runtime_user_uuid
+        FROM public."api_key" a
+        JOIN public."project" p ON p.id = a.project_id
+        JOIN public."organization" o ON o.id = p.organization_id
+        LEFT JOIN public."user_organization" uo ON uo.user_id = a.created_by
+            AND uo.organization_id = p.organization_id
+        WHERE a.token = #{token,sensitive=true}
+          AND a.status = 'active'
+          AND COALESCE(p.status, 'active') = 'active'
+          AND COALESCE(o.status, 'active') = 'active'
+        LIMIT 1
+    </select>
+
     <update id="BindEmptyRuntimeUser" result="rows">
         UPDATE api_keys ak
         SET runtime_user_uuid = u.uuid, updated_at = NOW()

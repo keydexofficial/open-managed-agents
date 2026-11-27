@@ -21,7 +21,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearPlatformScope();
         cancelScopeRequests();
         setConsoleRequestContext({});
-        queryClient.setQueryData(['auth', 'bootstrap'], { account: null });
+        queryClient.setQueryData<BootstrapResponse>(['auth', 'bootstrap'], (previous) => ({
+          ...(previous ?? {}),
+          account: null,
+        }));
       }),
     [queryClient],
   );
@@ -40,6 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       platformAccess: bootstrapQuery.data?.platform_access,
       status,
       csrfToken: bootstrapQuery.data?.csrf_token,
+      externalLoginURL: bootstrapQuery.data?.external_login_url,
       refresh: async () => {
         const result = await bootstrapQuery.refetch({ throwOnError: true });
         return result.data;
@@ -50,9 +54,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         cancelScopeRequests();
         setConsoleRequestContext({});
         queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== 'auth' });
-        queryClient.setQueryData<BootstrapResponse>(['auth', 'bootstrap'], {
+        queryClient.setQueryData<BootstrapResponse>(['auth', 'bootstrap'], (previous) => ({
+          ...(previous ?? {}),
           account: null,
-        });
+        }));
       },
     }),
     [account, bootstrapQuery, queryClient, status],

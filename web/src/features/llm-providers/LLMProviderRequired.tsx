@@ -1,19 +1,14 @@
 import { productIcons } from '@/shared/icons/product-icons';
 
 import { useI18n } from '../../shared/i18n';
-import { Button } from '../../shared/ui/button';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../../shared/ui/empty';
-import { useWorkspace } from '../../shared/workspaces/context';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../../shared/ui/empty';
 
 type LLMProviderRequiredProps = {
   compact?: boolean;
-  onConfigure?: () => void;
 };
 
-export function LLMProviderRequired({ compact = false, onConfigure }: LLMProviderRequiredProps) {
+export function LLMProviderRequired({ compact = false }: LLMProviderRequiredProps) {
   const { msg } = useI18n();
-  const { orgUuid } = useWorkspace();
-  const canConfigureModels = Boolean(orgUuid);
 
   return (
     <Empty
@@ -26,18 +21,12 @@ export function LLMProviderRequired({ compact = false, onConfigure }: LLMProvide
         </EmptyMedia>
         <EmptyTitle className="text-base">{msg('llmModels.requiredTitle', 'No models configured')}</EmptyTitle>
         <EmptyDescription>
-          {canConfigureModels
-            ? msg('llmModels.requiredDescription', 'Configure a model to get started.')
-            : msg('llmModels.contactAdminDescription', 'Contact your organization administrator to configure a model.')}
+          {msg(
+            'llmModels.managedByLangRouter',
+            'Models are provided by LangRouter. Contact your LangRouter administrator if no models are available.',
+          )}
         </EmptyDescription>
       </EmptyHeader>
-      {canConfigureModels && onConfigure ? (
-        <EmptyContent>
-          <Button type="button" onClick={onConfigure}>
-            {msg('llmModels.configureModels', 'Configure models')}
-          </Button>
-        </EmptyContent>
-      ) : null}
     </Empty>
   );
 }

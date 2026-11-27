@@ -1,5 +1,8 @@
 # 多 worktree 开发环境与初始化方案
 
+> 状态：2026-11-27 起 OMA 模型目录与调用统一走 LangRouter gateway；`dev-init` 不再读取 `model-providers.yaml`，也不创建 OMA `llm_providers`。下文中 provider 文件仅保留给显式 verify-be 真实模型场景，日常开发请在 `external_integration.gateway_base_url` 配置 LangRouter gateway。
+
+
 状态：已实现。初始化 CLI 位于 `cmd/dev-init`（`just dev-init` / `just slot-info`），
 核心逻辑在 `internal/devinit`。本文描述当前行为、恢复约定与验收边界。
 

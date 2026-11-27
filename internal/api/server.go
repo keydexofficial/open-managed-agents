@@ -18,6 +18,7 @@ import (
 	"github.com/superduck-ai/open-managed-agents/internal/agents"
 	"github.com/superduck-ai/open-managed-agents/internal/auth"
 	"github.com/superduck-ai/open-managed-agents/internal/batches"
+	"github.com/superduck-ai/open-managed-agents/internal/billing"
 	"github.com/superduck-ai/open-managed-agents/internal/channels"
 	channelcontracts "github.com/superduck-ai/open-managed-agents/internal/channels/contracts"
 	"github.com/superduck-ai/open-managed-agents/internal/channels/feishu"
@@ -27,12 +28,13 @@ import (
 	deploymentsapi "github.com/superduck-ai/open-managed-agents/internal/deployments"
 	"github.com/superduck-ai/open-managed-agents/internal/environments"
 	evaluationsapi "github.com/superduck-ai/open-managed-agents/internal/evaluations"
+	"github.com/superduck-ai/open-managed-agents/internal/externalauth"
 	"github.com/superduck-ai/open-managed-agents/internal/files"
 	filestoreapi "github.com/superduck-ai/open-managed-agents/internal/filestore"
 	"github.com/superduck-ai/open-managed-agents/internal/httpapi"
 	"github.com/superduck-ai/open-managed-agents/internal/identities"
 	"github.com/superduck-ai/open-managed-agents/internal/ids"
-	"github.com/superduck-ai/open-managed-agents/internal/invitations"
+	"github.com/superduck-ai/open-managed-agents/internal/llmproviders"
 	"github.com/superduck-ai/open-managed-agents/internal/logging"
 	"github.com/superduck-ai/open-managed-agents/internal/mcpcatalogs"
 	"github.com/superduck-ai/open-managed-agents/internal/mcpservers"
@@ -74,6 +76,8 @@ type Server struct {
 	router               chi.Router
 	platformStore        platformsession.Store
 	platformAuth         *platformauth.EmailProvider
+	externalAuth         *externalauth.Resolver
+	billingCalculator    *billing.Calculator
 	filestoreCredentials *filestoreapi.TokenCredentials
 	vaultSecrets         *secrets.Service
 	envOAuthProviders    *platformoauth.Resolver
@@ -146,6 +150,7 @@ type ServerDeps struct {
 // NewServer 用显式依赖组装 HTTP API Server。
 // 注入 CodeSessionCredentials，保证 HTTP 验签与 sandbox 启动签发使用同一公钥身份。
 func NewServer(deps ServerDeps) *Server {
+	llmproviders.ConfigureGateway(deps.Config.ExternalIntegration.GatewayBaseURL, deps.Config.ExternalIntegration.RequestTimeout)
 	rootLogger := logging.LoggerOrDefault(deps.Logger)
 	if err := config.ValidateObservabilityConfig(deps.Config.Observability); err != nil {
 		deps.Config.Observability.Enabled = false
@@ -166,6 +171,9 @@ func NewServer(deps ServerDeps) *Server {
 		workerEventAcks = workerevents.NewMemoryAcknowledgementStore()
 	}
 	billingCalculator := deps.DB.BillingCalculator()
+	if prices, err := llmproviders.GatewayPrices(context.Background()); err == nil && len(prices) > 0 {
+		billingCalculator = billing.NewCalculator(prices)
+	}
 	codeSessionService := codesessions.NewServiceWithCredentials(deps.DB, deps.CodeSessionCredentials, codeSessionLogger).
 		WithSandboxProvisioner(deps.SandboxProvisioner).
 		WithWorkerEventBroker(deps.WorkerEventBroker).
@@ -245,6 +253,8 @@ func NewServer(deps ServerDeps) *Server {
 		webhooks:          webhooksapi.NewHandler(deps.Config.Webhook, deps.DB, webhookLogger),
 		tunnelBroker:      deps.TunnelBroker,
 	}
+	s.externalAuth = newExternalAuthResolver(deps, componentLogger("external_auth"))
+	s.billingCalculator = billingCalculator
 	channelService.WithSessionEvents(s.subscribeChannelEvents).WithSessionAttachments(s.putChannelAttachment)
 	channelService.WithIdentitySessionCreator(func(ctx context.Context, apiKey string, payload []byte, binding db.InsertSessionIdentityParams) (string, error) {
 		principal, err := s.channelPrincipal(ctx, apiKey)
@@ -374,17 +384,15 @@ func (s *Server) registerPlatformConsoleRoutes(
 ) {
 	s.registerPlatformAdminRoutes(router)
 	secureCookies := s.cfg.Env == config.EnvironmentProd || strings.HasPrefix(s.cfg.Auth.ConsoleURL, "https://")
-	platformapi.RegisterPlatformEmailLoginRoutes(router, s.db, s.platformAuth, s.platformStore, secureCookies)
+	platformapi.RegisterPlatformEmailLoginRoutes(router, s.platformStore, secureCookies, s.externalSessionCookies())
 	router.Group(func(r chi.Router) {
-		r.Use(s.platformIdentityMiddleware)
-		r.Route("/api/invitations", func(r chi.Router) {
-			invitations.NewHandler(s.db, verifiedInvitationEmail, s.logger.With("component", "invitations")).RegisterRoutes(r)
-		})
+		r.Use(s.externalSessionBridgeMiddleware)
+		r.Use(s.optionalPlatformAuthMiddleware)
+		s.registerPlatformAccountRoutes(r)
 	})
 	router.Group(func(r chi.Router) {
 		r.Use(s.optionalPlatformAuthMiddleware)
 		platformapi.RegisterDirectoryRoutes(r)
-		s.registerPlatformAccountRoutes(r)
 		platformapi.RegisterPlatformBillingRoutes(r)
 	})
 	router.Get("/oauth/vault/success", s.handlePlatformMCPVaultAuthCallback)
@@ -394,16 +402,10 @@ func (s *Server) registerPlatformConsoleRoutes(
 	router.Group(func(r chi.Router) {
 		r.Use(s.platformAuthMiddleware)
 		r.Route("/api/organizations/{orgUuid}", func(r chi.Router) {
-			platformapi.RegisterOrganizationRootRoutes(r, s.db)
-			platformapi.RegisterOrganizationProfileRoutes(r, s.db)
-			platformapi.RegisterOrganizationSSORoutes(r)
-			platformapi.RegisterOrganizationOnboardingRoutes(r)
 			platformapi.RegisterOrganizationExperienceRoutes(r)
-			platformapi.RegisterOrganizationBillingRoutes(r)
-			platformapi.RegisterOrganizationUsageRoutes(r, s.db)
 			platformapi.RegisterWorkspaceOverviewRoute(r, s.db)
-			platformapi.RegisterOrganizationProxyRoutes(r, s.db, s.vaultSecrets, s.db.BillingCalculator(), s.logger.With("component", "console_metering"))
-			workbenchapi.RegisterOrgWorkbenchRoutes(r, s.db, s.vaultSecrets, workbenchLogger, s.db.BillingCalculator())
+			platformapi.RegisterOrganizationProxyRoutes(r, s.db, s.vaultSecrets, s.billingCalculator, s.logger.With("component", "console_metering"))
+			workbenchapi.RegisterOrgWorkbenchRoutes(r, s.db, s.vaultSecrets, workbenchLogger, s.billingCalculator)
 			r.Post("/mcp/vault-auth/start", s.handlePlatformMCPVaultAuthStart)
 			r.Get("/env-oauth/providers", s.handleEnvOAuthProviders)
 			r.Post("/env-oauth/vault-auth/start", s.handleEnvOAuthVaultAuthStart)
@@ -421,12 +423,6 @@ func (s *Server) registerPlatformConsoleRoutes(
 		r.Route("/api/console/organizations/{orgUuid}", func(r chi.Router) {
 			r.Use(platformCSRFMiddleware)
 			platformapi.RegisterConsoleOrganizationWorkspaceRoutes(r, s.db)
-			platformapi.RegisterConsoleOrganizationAdminRequestRoutes(r, s.db)
-			platformapi.RegisterConsoleOrganizationAPIKeyRoutes(r, s.db, s.logger.With("component", "console_api_keys"))
-			platformapi.RegisterConsoleLLMProviderRoutes(r, s.db, s.vaultSecrets, s.cfg.LLMProviderPresetsFile)
-			platformapi.RegisterConsoleOrganizationMemberRoutes(r, s.db)
-			platformapi.RegisterConsoleOrganizationInviteRoutes(r, s.db, invitations.NewMailer(s.cfg.Auth, s.db, s.logger.With("component", "invitation_mail")))
-			platformapi.RegisterConsoleWorkspaceMemberRoutes(r, s.db)
 			mcpCatalogHandler.RegisterRoutes(r)
 			mcpServerHandler.RegisterRoutes(r)
 			s.files.RegisterConsoleRoutes(r)

@@ -5,9 +5,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"net/url"
-	"slices"
-	"time"
 
 	"github.com/superduck-ai/open-managed-agents/internal/billing"
 	"github.com/superduck-ai/yourbatis"
@@ -52,72 +49,28 @@ func (d *DB) ReplaceModelPriceCatalog(ctx context.Context, source string, prices
 }
 
 func (d *DB) BillingCalculator() *billing.Calculator {
-	return billing.NewDatabaseCalculator(func(ctx context.Context, org, workspace string, requested []string) (map[string]billing.ModelPrice, error) {
-		providers, err := d.ListLLMProviders(ctx, org)
+	return billing.NewDatabaseCalculator(func(ctx context.Context, _, _ string, requested []string) (map[string]billing.ModelPrice, error) {
+		mapper := NewModelPriceCatalogMapper(d.mapperDB)
+		var rows []modelPriceCatalogRow
+		var err error
+		if len(requested) == 0 {
+			rows, err = mapper.FindAll(ctx)
+		} else {
+			rows, err = mapper.FindAny(ctx, requested)
+		}
 		if err != nil {
 			return nil, err
 		}
-		models := make(map[string]billing.ModelPrice)
-		aliases := make(map[string]string)
-		for _, provider := range providers {
-			for _, model := range provider.Models.IDs() {
-				qualified := provider.Slug + "/" + model
-				if _, exists := aliases[model]; exists {
-					aliases[model] = ""
-				} else {
-					aliases[model] = qualified
-				}
-			}
-		}
-		now := time.Now().UTC()
-		for _, provider := range providers {
-			modelIDs := []string{}
-			for _, model := range provider.Models.IDs() {
-				if len(requested) == 0 || slices.Contains(requested, provider.Slug+"/"+model) || slices.Contains(requested, model) {
-					modelIDs = append(modelIDs, model)
-				}
-			}
-			if len(modelIDs) == 0 {
-				continue
-			}
-			source := "openrouter"
-			parsed, err := url.Parse(provider.BaseURL)
-			if err != nil {
+		prices := make(map[string]billing.ModelPrice, len(rows))
+		for _, row := range rows {
+			var price billing.ModelPrice
+			if err := json.Unmarshal(row.Price, &price); err != nil {
 				return nil, err
 			}
-			if parsed.Hostname() == "narrows-gateway.test.seewo.com" {
-				source = "narrows"
-			}
-			rows, err := NewModelPriceCatalogMapper(d.mapperDB).Find(ctx, source, modelIDs)
-			if err != nil {
-				return nil, err
-			}
-			catalog := make(map[string]billing.ModelPrice, len(rows))
-			for _, row := range rows {
-				var p billing.ModelPrice
-				if err := json.Unmarshal(row.Price, &p); err != nil {
-					return nil, err
-				}
-				catalog[row.Model] = p
-			}
-			if source == "openrouter" {
-				catalog = billing.PriceAliases(catalog)
-			}
-			for _, model := range modelIDs {
-				if p, ok := catalog[model]; ok {
-					p.ProviderUUID = provider.UUID
-					p.PricedAt = now
-					models[provider.Slug+"/"+model] = p
-				}
+			if _, exists := prices[row.Model]; !exists {
+				prices[row.Model] = price
 			}
 		}
-		for model, qualified := range aliases {
-			if price, found := models[qualified]; found {
-				if _, exact := models[model]; !exact {
-					models[model] = price
-				}
-			}
-		}
-		return models, nil
+		return billing.PriceAliases(prices), nil
 	})
 }

@@ -23,7 +23,7 @@ func (s *Server) registerPlatformAccountRoutes(router chi.Router) {
 			access = platformadmin.Permissions(err == nil)
 		}
 		return platformapi.PlatformAccess{Role: access.Role, Permissions: access.Permissions}, nil
-	})
+	}, s.externalAuth.LoginURL())
 }
 
 func (s *Server) registerPlatformAdminRoutes(router chi.Router) {

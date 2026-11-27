@@ -69,19 +69,13 @@ func prepareLocal(repoRoot, sharedDir string) error {
 	if err := prepareImagesConfig(repoRoot, sharedDir); err != nil {
 		return err
 	}
-	sharedProviders := filepath.Join(sharedDir, "model-providers.yaml")
-	if err := prepareYAMLTemplate(repoRoot, "model-providers.example.yaml", sharedProviders, nil); err != nil {
-		return err
-	}
 	if !configExists {
 		if err := prepareYAMLTemplate(repoRoot, "config.example.yaml", baseConfigPath(repoRoot), configureLocalRuntime); err != nil {
 			return err
 		}
 	}
 	if !initExists {
-		return prepareYAMLTemplate(repoRoot, "dev-init.example.yaml", initPath, func(root *yaml.Node) {
-			setMappingValue(root, "model_providers_file", sharedProviders)
-		})
+		return prepareYAMLTemplate(repoRoot, "dev-init.example.yaml", initPath, nil)
 	}
 	return nil
 }

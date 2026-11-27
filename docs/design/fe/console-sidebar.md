@@ -1,5 +1,8 @@
 # Console 导航
 
+> 状态：2026-11-26 架构收敛后，OMA 控制台不再提供 `/settings/llm`、组织成员/工作区/资料、Workspace API keys、`/settings/profile`、Usage/Cost 与邀请页面；登录统一走 LangRouter SSO，API key 由 LangRouter dashboard 管理。本文保留历史记录，当前契约见 [external-identity-integration.md](../external-identity-integration.md)。
+
+
 首页仪表盘保持原有布局、卡片、文案与操作入口。本次只调整主侧栏组织方式和快速开始缺少模型时的设置往返，保留所有模块的页面、路由、权限、数据与交互。左下角账号菜单和组织、个人设置侧栏保持原样。
 
 ## 品牌标识
@@ -66,7 +69,7 @@ flowchart LR
 
 组织设置移除账单、限制、管理员密钥、服务账号、工作负载身份、隐私控制、身份和访问页面。工作区设置移除原 Manage 分组中的限制、服务账号、隐私控制、安全入口，对应历史路径显示下线提示。主界面的 Analytics、Playground、Claude Code 和账单等其他页面保留原有实现与路由。
 
-`/settings/api-keys` 重定向到当前工作区的 `/settings/workspaces/{workspaceId}/keys`；`/webhooks` 重定向到对应工作区规范入口。`/settings/billing` 替换历史记录并重定向到保留的 `/billing` 页面，让 Workbench 的 Buy credits 操作和已有链接继续使用原有主界面入口；组织设置不恢复账单导航或模拟配置。主界面原有 `/api-keys` 入口保留。真实后端接口、鉴权、资源页面和 Observability 保持原有行为。
+`/settings/api-keys`、`/settings/billing`、`/settings/workspaces` 与组织成员/资料入口已随控制台收敛移除；API key 和项目在 LangRouter dashboard 管理，Workbench 的 Buy credits 跳转到 LangRouter dashboard。`/webhooks` 等工作区资源入口仍重定向到对应工作区规范地址。真实后端接口、鉴权、资源页面和 Observability 保持原有行为。
 
 ## 验证
 

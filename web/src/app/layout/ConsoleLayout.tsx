@@ -18,7 +18,7 @@ import { OrganizationMenu } from '../../features/organizations/OrganizationMenu'
 import { PlatformAdminMenuItem } from '../../features/platform-admin/PlatformAdminMenuItem';
 import { useScopeConfirmation } from '../../features/organizations/useScopeConfirmation';
 import { useOrganizations } from '../../shared/organizations/context';
-import { Building2, ChevronDown, Globe2, LogOut, Plus, Settings } from 'lucide-react';
+import { Building2, ChevronDown, Globe2, LogOut } from 'lucide-react';
 import { Outlet, useLocation, useNavigate } from '@tanstack/react-router';
 import {
   useCallback,
@@ -70,8 +70,7 @@ import { AuthContext, useAuth } from '../../shared/auth/context';
 import type { AuthAccount } from '../../shared/auth/api';
 import { useWorkspace } from '../../shared/workspaces/context';
 import type { Workspace } from '../../shared/workspaces/api';
-import { CreateWorkspaceDialog } from '../../shared/workspaces/CreateWorkspaceDialog';
-import { buildCreateWorkspaceInput, workspaceColor, workspaceIdFromPath } from '../../shared/workspaces/presentation';
+import { workspaceColor, workspaceIdFromPath } from '../../shared/workspaces/presentation';
 import { localeLabels, useI18n, useLocale } from '../../shared/i18n';
 import { localizedWorkspaceName } from '../../shared/workspaces/display-name';
 import {
@@ -358,18 +357,9 @@ function WorkspaceSwitcher({ currentPath, onNavigate }: { currentPath: string; o
   const organizations = useOrganizations();
   const { msg } = useI18n();
   const [open, setOpen] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
   const { isMobile, state } = useSidebar();
   const collapsed = state === 'collapsed' && !isMobile;
-  const {
-    canManageWorkspaces,
-    workspaces,
-    activeWorkspace,
-    activeWorkspaceId,
-    selectWorkspace,
-    isLoading,
-    createWorkspace,
-  } = useWorkspace();
+  const { workspaces, activeWorkspace, activeWorkspaceId, selectWorkspace, isLoading } = useWorkspace();
 
   const handleSelect = async (workspace: Workspace) => {
     setOpen(false);
@@ -380,11 +370,6 @@ function WorkspaceSwitcher({ currentPath, onNavigate }: { currentPath: string; o
     }
     await navigateToMatchingWorkspacePath(currentPath, workspace.id, onNavigate);
     selectWorkspace(workspace.id);
-  };
-
-  const handleCreate = async (name: string, displayColor: string) => {
-    const created = await createWorkspace(buildCreateWorkspaceInput(name, displayColor));
-    if (!organizations) await navigateToMatchingWorkspacePath(currentPath, created.id, onNavigate);
   };
 
   return (
@@ -464,38 +449,6 @@ function WorkspaceSwitcher({ currentPath, onNavigate }: { currentPath: string; o
               </div>
             </DropdownMenuGroup>
 
-            {canManageWorkspaces ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="gap-2 p-2"
-                  onClick={() => {
-                    setOpen(false);
-                    confirmation.request(() => setCreateOpen(true));
-                  }}
-                >
-                  <span className="grid size-6 shrink-0 place-items-center rounded-md border-[0.5px] bg-background">
-                    <Plus className="size-4" aria-hidden />
-                  </span>
-                  <span className="min-w-0 flex-1 truncate font-medium text-muted-foreground">
-                    {msg('workspace.create.title', 'Create workspace')}
-                  </span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="gap-2 p-2"
-                  render={<ShellLink href="/settings/workspaces" onNavigate={onNavigate} />}
-                  onClick={() => setOpen(false)}
-                >
-                  <span className="grid size-6 shrink-0 place-items-center rounded-md border-[0.5px] bg-background">
-                    <Settings className="size-4" aria-hidden />
-                  </span>
-                  <span className="min-w-0 flex-1 truncate font-medium text-muted-foreground">
-                    {msg('workspace.manage.title', 'Manage workspaces')}
-                  </span>
-                </DropdownMenuItem>
-              </>
-            ) : null}
-
             {isLoading ? (
               <div className="px-3 pt-2 text-xs text-muted-foreground">
                 {msg('workspace.loading', 'Loading workspaces...')}
@@ -504,8 +457,6 @@ function WorkspaceSwitcher({ currentPath, onNavigate }: { currentPath: string; o
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarMenuItem>
-
-      <CreateWorkspaceDialog open={createOpen} onOpenChange={setCreateOpen} onCreate={handleCreate} />
     </SidebarMenu>
   );
 }

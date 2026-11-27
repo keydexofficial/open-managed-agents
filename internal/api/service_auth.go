@@ -78,7 +78,7 @@ func (s *Server) authenticateWorkspaceAPIKeyContext(ctx context.Context, apiKey 
 	if s.db == nil {
 		return auth.Principal{}, false, httpapi.NewError(http.StatusInternalServerError, "api_error", "Authentication failed")
 	}
-	key, err := s.db.GetAPIKey(ctx, auth.HashAPIKey(apiKey))
+	key, err := s.db.GetAPIKeyByToken(ctx, apiKey)
 	if errors.Is(err, db.ErrNotFound) {
 		return auth.Principal{}, false, nil
 	}

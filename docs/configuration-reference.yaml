@@ -455,3 +455,17 @@ web_tools:
 
 brain_image_attachments:
   max_object_bytes: 4194304
+
+external_integration:
+  # Enables LangRouter-backed sessions and API keys. Disabled keeps OMA standalone.
+  enabled: false
+  issuer: langrouter
+  api_base_url: https://api.langrouter.ai
+  gateway_base_url: https://api.langrouter.ai
+  login_url: https://langrouter.ai/login
+  session_cookie_names:
+    - better-auth.session_token
+    - __Secure-better-auth.session_token
+  session_cookie_domain: .langrouter.ai
+  request_timeout: 5s
+  session_ttl: 24h

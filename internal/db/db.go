@@ -12,7 +12,6 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/superduck-ai/open-managed-agents/internal/auth"
 	"github.com/superduck-ai/open-managed-agents/internal/config"
 	"github.com/superduck-ai/open-managed-agents/internal/logging"
 	"github.com/superduck-ai/open-managed-agents/internal/platform"
@@ -63,26 +62,11 @@ type APIKey struct {
 	RuntimeUserUUID     string
 }
 
-type foreignKeyRow struct {
-	Table string `db:"table_name"`
-	Name  string `db:"constraint_name"`
-}
-
 const (
 	maintenanceRoleExistsQuery     = `select exists(select 1 from pg_roles where rolname = $1)`
 	maintenanceDatabaseExistsQuery = `
 		select exists(select 1 from pg_database where datname = $1)
 	`
-	idColumnDataTypeQuery = `
-		select coalesce((
-			select data_type
-			from information_schema.columns
-			where table_schema = current_schema()
-				and table_name = $1
-				and column_name = 'id'
-		), '')
-	`
-	legacyTableExistsQuery = `select to_regclass($1) is not null`
 )
 
 func OpenExisting(ctx context.Context, cfg config.Config, logger *slog.Logger) (*DB, error) {
@@ -136,6 +120,9 @@ func openPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, err
 	}
 	poolCfg.MaxConns = 10
+	if _, configured := poolCfg.ConnConfig.RuntimeParams["search_path"]; !configured {
+		poolCfg.ConnConfig.RuntimeParams["search_path"] = "oma,public"
+	}
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
 		return nil, err
@@ -285,116 +272,14 @@ func redactPassword(raw string) string {
 	return parsed.String()
 }
 
-func idColumnDataType(ctx context.Context, database *sql.DB, table string) (string, error) {
-	var dataType string
-	err := database.QueryRowContext(ctx, idColumnDataTypeQuery, table).Scan(&dataType)
-	return dataType, err
-}
-
-func migrateLegacyTextIDSchema(ctx context.Context, database *sql.DB) error {
-	tx, err := database.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	tables := []string{"jobs", "files", "api_keys", "workspaces", "organizations"}
-	for _, table := range tables {
-		legacy := table + "_legacy_text_ids"
-		var exists bool
-		if err := tx.QueryRowContext(ctx, legacyTableExistsQuery, legacy).Scan(&exists); err != nil {
-			return err
-		}
-		if exists {
-			return fmt.Errorf("legacy table %s already exists; refusing to overwrite it", legacy)
-		}
-	}
-
-	for _, table := range tables {
-		legacy := table + "_legacy_text_ids"
-		if _, err := tx.ExecContext(ctx, fmt.Sprintf("alter table if exists %s rename to %s", quoteIdent(table), quoteIdent(legacy))); err != nil {
-			return fmt.Errorf("rename %s to %s: %w", table, legacy, err)
-		}
-	}
-
-	if _, err := tx.ExecContext(ctx, schemaSQL); err != nil {
-		return fmt.Errorf("create bigint-id schema: %w", err)
-	}
-
-	if _, err := tx.ExecContext(ctx, `
-		insert into organizations (external_id, name, created_at)
-		select id, name, created_at
-		from organizations_legacy_text_ids
-		on conflict (external_id) do nothing
-	`); err != nil {
-		return fmt.Errorf("copy organizations: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `
-		insert into workspaces (external_id, organization_id, name, created_at)
-		select w.id, o.id, w.name, w.created_at
-		from workspaces_legacy_text_ids w
-		join organizations o on o.external_id = w.organization_id
-		on conflict (external_id) do nothing
-	`); err != nil {
-		return fmt.Errorf("copy workspaces: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `
-		insert into api_keys (external_id, workspace_id, key_hash, status, created_at)
-		select ak.id, w.id, ak.key_hash, ak.status, ak.created_at
-		from api_keys_legacy_text_ids ak
-		join workspaces w on w.external_id = ak.workspace_id
-		on conflict (external_id) do nothing
-	`); err != nil {
-		return fmt.Errorf("copy api_keys: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `
-		insert into files (
-			external_id, workspace_id, filename, mime_type, size_bytes, sha256,
-			s3_bucket, s3_key, downloadable, scope_type, scope_id, created_by_api_key_id, created_at, deleted_at
-		)
-		select f.id, w.id, f.filename, f.mime_type, f.size_bytes, f.sha256,
-			f.s3_bucket, f.s3_key, f.downloadable, f.scope_type, f.scope_id, ak.id, f.created_at, f.deleted_at
-		from files_legacy_text_ids f
-		join workspaces w on w.external_id = f.workspace_id
-		join api_keys ak on ak.external_id = f.created_by_api_key_id
-		on conflict (external_id) do nothing
-	`); err != nil {
-		return fmt.Errorf("copy files: %w", err)
-	}
-	if _, err := tx.ExecContext(ctx, `
-		insert into jobs (
-			external_id, workspace_id, type, status, payload, attempts,
-			locked_by, locked_until, run_after, created_at, updated_at
-		)
-		select j.id, w.id, j.type, j.status, j.payload, j.attempts,
-			j.locked_by, j.locked_until, j.run_after, j.created_at, j.updated_at
-		from jobs_legacy_text_ids j
-		join workspaces w on w.external_id = j.workspace_id
-		on conflict (external_id) do nothing
-	`); err != nil {
-		return fmt.Errorf("copy jobs: %w", err)
-	}
-
-	return tx.Commit()
-}
-
 func (d *DB) Migrate(ctx context.Context) error {
 	standardDB := newStandardDB(d.pool)
 	defer standardDB.Close()
 
-	dataType, err := idColumnDataType(ctx, standardDB, "organizations")
-	if err != nil {
-		return err
-	}
-	if dataType == "text" {
-		if err := migrateLegacyTextIDSchema(ctx, standardDB); err != nil {
-			return err
-		}
+	if _, err := standardDB.ExecContext(ctx, `CREATE SCHEMA IF NOT EXISTS oma`); err != nil {
+		return fmt.Errorf("create oma schema: %w", err)
 	}
 	if err := runGooseMigrations(ctx, standardDB); err != nil {
-		return err
-	}
-	if err := dropForeignKeyConstraints(ctx, standardDB); err != nil {
 		return err
 	}
 	for {
@@ -408,67 +293,85 @@ func (d *DB) Migrate(ctx context.Context) error {
 	}
 }
 
-func (d *DB) DropForeignKeyConstraints(ctx context.Context) error {
-	standardDB := newStandardDB(d.pool)
-	defer standardDB.Close()
-	return dropForeignKeyConstraints(ctx, standardDB)
-}
-
-func dropForeignKeyConstraints(ctx context.Context, database *sql.DB) error {
-	rows, err := database.QueryContext(ctx, `
-		select cls.relname as table_name, con.conname as constraint_name
-		from pg_constraint con
-		join pg_class cls on cls.oid = con.conrelid
-		join pg_namespace ns on ns.oid = cls.relnamespace
-		where con.contype = 'f'
-			and ns.oid = CAST(current_schema() AS regnamespace)
-		order by cls.relname, con.conname
-	`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-
-	var constraints []foreignKeyRow
-	for rows.Next() {
-		var constraint foreignKeyRow
-		if err := rows.Scan(&constraint.Table, &constraint.Name); err != nil {
-			return err
-		}
-		constraints = append(constraints, constraint)
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	for _, fk := range constraints {
-		if _, err := database.ExecContext(ctx, fmt.Sprintf("alter table %s drop constraint %s", quoteIdent(fk.Table), quoteIdent(fk.Name))); err != nil {
-			return fmt.Errorf("drop foreign key %s on %s: %w", fk.Name, fk.Table, err)
-		}
-	}
-	return nil
-}
-
 func (d *DB) Seed(ctx context.Context, bootstrap config.BootstrapConfig) error {
 	return d.mapperDB.Transaction(ctx, func(executor yourbatis.Executor) error {
 		organizationMapper := NewAdminOrganizationMapper(executor)
-		workspaceMapper := NewAdminWorkspaceMapper(executor)
-		userMapper := NewAdminUserMapper(executor)
-		apiKeyMapper := NewAdminAPIKeyMapper(executor)
-
 		if _, err := organizationMapper.LockSeed(ctx); err != nil {
 			return err
 		}
-		organizationUUID, err := organizationMapper.SeedDefault(ctx, bootstrap.WorkspaceExternalID, bootstrap.OrganizationName)
+
+		organizationName := strings.TrimSpace(bootstrap.OrganizationName)
+		if organizationName == "" {
+			organizationName = "Default Organization"
+		}
+		workspaceName := strings.TrimSpace(bootstrap.WorkspaceName)
+		if workspaceName == "" {
+			workspaceName = "Default Workspace"
+		}
+		userName := strings.TrimSpace(bootstrap.UserName)
+		if userName == "" {
+			userName = "Default User"
+		}
+		userEmail := strings.TrimSpace(bootstrap.UserEmail)
+		if userEmail == "" {
+			userEmail = "admin@example.invalid"
+		}
+		projectID := strings.TrimSpace(bootstrap.WorkspaceExternalID)
+		if projectID == "" {
+			projectID = "default"
+		}
+		userID := strings.TrimSpace(bootstrap.UserExternalID)
+		if userID == "" {
+			userID = "seed_user"
+		}
+
+		seed := NewSharedSeedMapper(executor)
+		organization, err := seed.UpsertOrganization(ctx, sharedSeedOrganizationParams{
+			ID:           "seed_org",
+			UUID:         uuid.NewV4().String(),
+			Name:         organizationName,
+			BillingEmail: userEmail,
+		})
 		if err != nil {
 			return err
 		}
-		workspaceUUID, err := workspaceMapper.SeedDefault(ctx, bootstrap.WorkspaceExternalID, organizationUUID, bootstrap.WorkspaceName)
+		project, err := seed.UpsertProject(ctx, sharedSeedProjectParams{
+			ID:             projectID,
+			UUID:           uuid.NewV4().String(),
+			Name:           workspaceName,
+			OrganizationID: organization.ID,
+		})
 		if err != nil {
 			return err
 		}
-		userUUID, err := userMapper.SeedDefault(ctx, bootstrap.UserExternalID, organizationUUID, bootstrap.UserEmail, bootstrap.UserName)
+		user, err := seed.UpsertUser(ctx, sharedSeedUserParams{
+			ID:    userID,
+			UUID:  uuid.NewV4().String(),
+			Email: userEmail,
+			Name:  userName,
+		})
 		if err != nil {
+			return err
+		}
+		if _, err := seed.UpsertMembership(ctx, sharedSeedMembershipParams{
+			ID:             "seed_membership",
+			UserID:         user.ID,
+			OrganizationID: organization.ID,
+		}); err != nil {
+			return err
+		}
+		if err := seed.EnsureOrganizationSettings(ctx, sharedSeedOrganizationSettingsParams{
+			OrganizationUUID: organization.UUID,
+			OrganizationID:   organization.ID,
+		}); err != nil {
+			return err
+		}
+		if err := seed.EnsureWorkspaceSettings(ctx, sharedSeedWorkspaceSettingsParams{
+			ProjectUUID:      project.UUID,
+			ProjectID:        project.ID,
+			OrganizationUUID: organization.UUID,
+			IsDefault:        true,
+		}); err != nil {
 			return err
 		}
 
@@ -476,13 +379,12 @@ func (d *DB) Seed(ctx context.Context, bootstrap config.BootstrapConfig) error {
 			if strings.TrimSpace(key.ExternalID) == "" || key.Key == "" {
 				return errors.New("seed api keys must include external_id and key")
 			}
-			if err := apiKeyMapper.SeedDefault(ctx, seedAdminAPIKeyParams{
-				ExternalID:        key.ExternalID,
-				WorkspaceUUID:     workspaceUUID,
-				KeyHash:           auth.HashAPIKey(key.Key),
-				CreatedByUserUUID: userUUID,
-				Name:              key.ExternalID,
-				PartialKeyHint:    partialAPIKeyHint(key.Key),
+			if err := seed.UpsertAPIKey(ctx, sharedSeedAPIKeyParams{
+				ID:          key.ExternalID,
+				Token:       key.Key,
+				Description: key.ExternalID,
+				ProjectID:   project.ID,
+				UserID:      user.ID,
 			}); err != nil {
 				return err
 			}
@@ -494,6 +396,15 @@ func (d *DB) Seed(ctx context.Context, bootstrap config.BootstrapConfig) error {
 func (d *DB) GetAPIKey(ctx context.Context, keyHash string) (APIKey, error) {
 	mapper := NewAdminAPIKeyMapper(d.mapperDB)
 	row, err := mapper.FindActiveByKeyHash(ctx, keyHash)
+	if err != nil {
+		return APIKey{}, mapNoRows(err)
+	}
+	return row.apiKey()
+}
+
+func (d *DB) GetAPIKeyByToken(ctx context.Context, token string) (APIKey, error) {
+	mapper := NewAdminAPIKeyMapper(d.mapperDB)
+	row, err := mapper.FindActiveByToken(ctx, token)
 	if err != nil {
 		return APIKey{}, mapNoRows(err)
 	}
@@ -521,13 +432,6 @@ func (r apiKeyAuthRow) apiKey() (APIKey, error) {
 		WorkspaceExternalID: r.WorkspaceExternalID,
 		RuntimeUserUUID:     r.RuntimeUserUUID,
 	}, nil
-}
-
-func partialAPIKeyHint(key string) string {
-	if len(key) <= 12 {
-		return key
-	}
-	return key[:8] + "..." + key[len(key)-4:]
 }
 
 func quoteIdent(value string) string {

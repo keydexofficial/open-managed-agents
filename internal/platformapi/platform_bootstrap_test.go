@@ -32,7 +32,7 @@ func TestBootstrapPlatformAccessBoundary(t *testing.T) {
 					t.Fatalf("收到组织成员而非登录身份：%q", session.UserUUID)
 				}
 				return PlatformAccess{Role: new("super_admin"), Permissions: []string{"platform:access"}}, tc.lookupErr
-			})
+			}, "")
 			workspaceAccess := auth.WorkspaceAccess{OrganizationRole: "user", Role: "workspace_developer"}
 			ctx := auth.WithPrincipal(t.Context(), auth.Principal{UserUUID: "org-member", WorkspaceAccess: workspaceAccess})
 			if tc.withSession {
@@ -75,7 +75,7 @@ func TestBootstrapPlatformAccessBoundary(t *testing.T) {
 
 func TestBootstrapSessionAndCurrentPermissions(t *testing.T) {
 	store := &sessionBootstrapStore{}
-	handler := handleBootstrap(store, nil)
+	handler := handleBootstrap(store, nil, "")
 	for _, withSession := range []bool{false, true} {
 		session := platformsession.Session{UserUUID: "stable-login", VerifiedEmail: "verified@example.com"}
 		access := auth.WorkspaceAccess{OrganizationRole: "user", Role: "workspace_developer"}
@@ -168,7 +168,7 @@ func TestBootstrapPlatformOrganizationWithoutMembership(t *testing.T) {
 	principal := auth.Principal{AccountUUID: "stable-login", OrganizationUUID: "target", CredentialType: auth.CredentialTypePlatformSession, OrganizationAccessSource: auth.OrganizationAccessPlatformAdmin, WorkspaceAccess: auth.WorkspaceAccess{OrganizationRole: "admin", Role: "workspace_admin", Source: "platform_admin"}}
 	ctx := platformsession.WithSession(auth.WithPrincipal(t.Context(), principal), platformsession.Session{UserUUID: "stable-login", VerifiedEmail: "verified@example.com", HomeOrganizationUUID: "home"})
 	response := httptest.NewRecorder()
-	handleBootstrap(store, nil)(response, httptest.NewRequest(http.MethodGet, "/api/bootstrap", nil).WithContext(ctx))
+	handleBootstrap(store, nil, "")(response, httptest.NewRequest(http.MethodGet, "/api/bootstrap", nil).WithContext(ctx))
 	var body BootstrapCompatibilityResponse
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)

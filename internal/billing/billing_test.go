@@ -182,6 +182,15 @@ func TestMeteringCents(t *testing.T) {
 	}
 }
 
+func TestStorageCents(t *testing.T) {
+	if got := StorageCents(0); got != 0 {
+		t.Fatalf("StorageCents(0) = %d", got)
+	}
+	if got := StorageCents(30 * 24 * 60 * 60); got != StorageCentsPerGiBMonth {
+		t.Fatalf("StorageCents(1 GiB-month) = %d, want %d", got, StorageCentsPerGiBMonth)
+	}
+}
+
 func TestTotalListCostCents(t *testing.T) {
 	// 1800 active seconds = 0.5h at $0.08/h = 4 cents.
 	got := TotalListCostCents(1800, 5, 1800)

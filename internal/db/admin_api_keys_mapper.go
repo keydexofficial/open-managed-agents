@@ -53,5 +53,6 @@ type AdminAPIKeyMapper interface {
 	UpdateStatusByUUID(ctx context.Context, apiKeyUUID string, status string) (int64, error)
 	SeedDefault(ctx context.Context, params seedAdminAPIKeyParams) error
 	FindActiveByKeyHash(ctx context.Context, keyHash string) (apiKeyAuthRow, error)
+	FindActiveByToken(ctx context.Context, token string) (apiKeyAuthRow, error)
 	BindEmptyRuntimeUser(ctx context.Context, organizationUUID, workspaceUUID, externalID, runtimeUserUUID string) (int64, error)
 }

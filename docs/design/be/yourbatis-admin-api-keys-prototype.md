@@ -1,5 +1,8 @@
 # Yourbatis API Keys 设计
 
+> 状态：2026-11-26 架构收敛后，OMA 控制台不再提供 `/settings/llm`、组织成员/工作区/资料、Workspace API keys、`/settings/profile`、Usage/Cost 与邀请页面；登录统一走 LangRouter SSO，API key 由 LangRouter dashboard 管理。本文保留历史记录，当前契约见 [external-identity-integration.md](../external-identity-integration.md)。
+
+
 ## 状态与范围
 
 API Key 持久化使用强类型 Mapper 接口、MyBatis 风格 XML 和生成 Go 代码。Admin、Console、

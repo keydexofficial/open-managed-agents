@@ -174,9 +174,17 @@ import {
 
 export function WorkbenchPage() {
   const { locale, msg } = useI18n();
-  const { account } = useAuth();
+  const { account, externalLoginURL } = useAuth();
   const { orgUuid, activeWorkspaceId } = useWorkspace();
   const workbenchAccess = useMemo(() => workbenchAccessState(account, orgUuid), [account, orgUuid]);
+  const buyCreditsURL = useMemo(() => {
+    if (!externalLoginURL) return '/dashboard';
+    try {
+      return new URL('/dashboard', externalLoginURL).toString();
+    } catch {
+      return '/dashboard';
+    }
+  }, [externalLoginURL]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [models, setModels] = useState<WorkbenchModel[]>([]);
@@ -2849,7 +2857,7 @@ export function WorkbenchPage() {
         onOpen={openGeneratedPromptInWorkbench}
         onSelectExample={selectPromptGeneratorExample}
         onBuyCredits={() => {
-          window.location.href = '/settings/billing';
+          window.location.href = buyCreditsURL;
         }}
         onClose={closePromptGenerator}
       />
@@ -2892,7 +2900,7 @@ function WorkbenchUnavailable({ loadError, retry }: { loadError: unknown; retry:
   return (
     <WorkbenchShell>
       <div className="flex h-full items-center justify-center px-6">
-        <LLMProviderRequired onConfigure={() => window.location.assign('/settings/llm')} />
+        <LLMProviderRequired />
       </div>
     </WorkbenchShell>
   );

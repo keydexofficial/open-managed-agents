@@ -16,13 +16,8 @@ import (
 	"github.com/superduck-ai/open-managed-agents/internal/logging"
 	"github.com/superduck-ai/open-managed-agents/internal/platform"
 	"github.com/superduck-ai/open-managed-agents/internal/riverjobs"
-	"github.com/superduck-ai/open-managed-agents/internal/secretservice"
 	"github.com/superduck-ai/open-managed-agents/internal/storage"
 	"uuid"
-)
-
-const (
-	secondaryMemberRole = "workspace_admin"
 )
 
 type Options struct {
@@ -98,18 +93,6 @@ func Run(ctx context.Context, repoRoot, initFile string, opts Options) (Result, 
 		return Result{}, err
 	}
 
-	vaultSecrets, err := secretservice.New(prepped.base.Vault.MasterKey)
-	if err != nil {
-		return Result{}, fmt.Errorf("load vault secrets service: %w", err)
-	}
-	if err := reconcileProviders(ctx, database, vaultSecrets, prepped.providers, &prepped.state, opts); err != nil {
-		return Result{}, err
-	}
-	prepped.state.Phase = phaseProviders
-	if err := SaveState(prepped.layout, prepped.state); err != nil {
-		return Result{}, err
-	}
-
 	return finalizeRun(ctx, prepped)
 }
 
@@ -128,7 +111,6 @@ type preparedRun struct {
 	repoRoot           string
 	initFile           string
 	base               config.Config
-	providers          ModelProvidersSpec
 	spec               Spec
 	binding            EnvBinding
 	layout             Layout
@@ -141,10 +123,6 @@ type preparedRun struct {
 
 func prepareRun(repoRoot, initFile string) (preparedRun, error) {
 	spec, err := LoadSpec(initFile)
-	if err != nil {
-		return preparedRun{}, err
-	}
-	providers, err := LoadModelProviders(spec.ModelProviders)
 	if err != nil {
 		return preparedRun{}, err
 	}
@@ -164,7 +142,7 @@ func prepareRun(repoRoot, initFile string) (preparedRun, error) {
 	if err != nil {
 		return preparedRun{}, err
 	}
-	prepared, err := loadRunState(repoRoot, initFile, base, spec, providers, unlock)
+	prepared, err := loadRunState(repoRoot, initFile, base, spec, unlock)
 	if err != nil {
 		unlock()
 		return preparedRun{}, err
@@ -172,7 +150,7 @@ func prepareRun(repoRoot, initFile string) (preparedRun, error) {
 	return prepared, nil
 }
 
-func loadRunState(repoRoot, initFile string, base config.Config, spec Spec, providers ModelProvidersSpec, unlock func()) (preparedRun, error) {
+func loadRunState(repoRoot, initFile string, base config.Config, spec Spec, unlock func()) (preparedRun, error) {
 	registry, err := OpenRegistry(repoRoot)
 	if err != nil {
 		return preparedRun{}, err
@@ -222,7 +200,7 @@ func loadRunState(repoRoot, initFile string, base config.Config, spec Spec, prov
 	}
 	return preparedRun{
 		repoRoot: repoRoot, initFile: initFile, base: base,
-		providers: providers, spec: spec, binding: binding, layout: layout, state: state,
+		spec: spec, binding: binding, layout: layout, state: state,
 		credentials: credentials, credentialsFound: credentialsFound, unlock: unlock,
 	}, nil
 }
@@ -439,11 +417,6 @@ func reconcileWorkspaces(ctx context.Context, database *db.DB, spec Spec, organi
 				return nil, err
 			}
 		}
-		if !workspaceSpec.IsDefault {
-			if err := database.EnsureAdminWorkspaceMember(ctx, organizationUUID, existing.UUID, existing.ExternalID, user.UUID, user.ExternalID, secondaryMemberRole); err != nil {
-				return nil, err
-			}
-		}
 		result = append(result, WorkspaceState{
 			Ref: workspaceSpec.Ref, UUID: existing.UUID, ExternalID: existing.ExternalID,
 			Name: existing.Name, IsDefault: workspaceSpec.IsDefault, APIKeys: registered.APIKeys,
@@ -454,8 +427,10 @@ func reconcileWorkspaces(ctx context.Context, database *db.DB, spec Spec, organi
 }
 
 func renameWorkspace(ctx context.Context, database *db.DB, existing db.AdminWorkspace, name string) (db.AdminWorkspace, error) {
-	existing.Name = name
-	updated, err := database.UpdateAdminWorkspace(ctx, existing.OrganizationUUID, existing.ExternalID, existing)
+	if err := database.RenameDevProject(ctx, existing.ExternalID, name); err != nil {
+		return db.AdminWorkspace{}, err
+	}
+	updated, err := database.GetAdminWorkspace(ctx, existing.OrganizationUUID, existing.ExternalID)
 	if errors.Is(err, platform.ErrNotFound) {
 		return db.AdminWorkspace{}, fmt.Errorf("workspace %s disappeared during update", existing.ExternalID)
 	}

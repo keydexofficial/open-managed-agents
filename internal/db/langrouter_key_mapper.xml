@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mapper namespace="LangRouterKeyMapper">
+    <select id="FindActiveToken" resultType="string">
+        SELECT a.token
+        FROM public."api_key" a
+        JOIN public."project" p ON p.id = a.project_id
+        JOIN public."organization" o ON o.id = p.organization_id
+        WHERE o.uuid = #{params.OrganizationUUID}
+          AND a.status = 'active'
+          AND a.description = 'Open Managed Agents'
+          AND COALESCE(p.status, 'active') = 'active'
+          AND p.mode &lt;&gt; 'api-keys'
+          AND COALESCE(o.status, 'active') = 'active'
+        ORDER BY a.created_at, a.id
+        LIMIT 1
+    </select>
+    <select id="EnsureActiveToken" resultType="string">
+        WITH target AS (
+            SELECT p.id AS project_id, uo.user_id
+            FROM public."project" p
+            JOIN public."organization" o ON o.id = p.organization_id
+            LEFT JOIN workspace_settings ws ON ws.project_uuid = p.uuid
+            JOIN public."user_organization" uo ON uo.organization_id = o.id
+            WHERE o.uuid = #{params.OrganizationUUID}
+              AND COALESCE(o.status, 'active') = 'active'
+              AND COALESCE(p.status, 'active') = 'active'
+              AND p.mode &lt;&gt; 'api-keys'
+            ORDER BY COALESCE(ws.is_default, false) DESC,
+                CASE p.mode WHEN 'credits' THEN 0 WHEN 'hybrid' THEN 1 ELSE 2 END,
+                p.created_at, p.id,
+                CASE uo.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,
+                uo.created_at, uo.id
+            LIMIT 1
+        ), inserted AS (
+            INSERT INTO public."api_key" (id, uuid, token, description, status, project_id, created_by)
+            SELECT 'oma_default_' || project_id, gen_random_uuid(), #{params.Token,sensitive=true}, 'Open Managed Agents', 'active', project_id, user_id
+            FROM target
+            ON CONFLICT (id) DO NOTHING
+            RETURNING token
+        )
+        SELECT token FROM inserted
+    </select>
+</mapper>

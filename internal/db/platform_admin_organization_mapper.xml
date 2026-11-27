@@ -20,7 +20,7 @@
         SELECT <include refid="columns"/> FROM organizations o WHERE o.uuid = #{organizationUUID}
     </select>
     <select id="Lock" result="scalar">
-        SELECT management_version FROM organizations WHERE uuid = #{organizationUUID} FOR UPDATE
+        SELECT 1::bigint AS management_version FROM public."organization" WHERE uuid = #{organizationUUID} FOR UPDATE
     </select>
     <update id="Update" result="exec">
         UPDATE organizations SET
@@ -66,8 +66,12 @@
     </select>
     <insert id="Insert" result="returning" resultType="PlatformAdminOrganizationCreation">
         INSERT INTO organizations (name, creation_account_uuid, creation_idempotency_key, creation_request_hash)
-        VALUES (#{params.Name}, #{params.AccountUUID}, #{params.Key, sensitive=true}, #{params.Hash, sensitive=true})
-        ON CONFLICT (creation_account_uuid, creation_idempotency_key) DO NOTHING
+        SELECT #{params.Name}, #{params.AccountUUID}, #{params.Key, sensitive=true}, #{params.Hash, sensitive=true}
+        WHERE NOT EXISTS (
+            SELECT 1 FROM organizations o
+            WHERE o.creation_account_uuid = #{params.AccountUUID}
+              AND o.creation_idempotency_key = #{params.Key, sensitive=true}
+        )
         RETURNING uuid, creation_request_hash
     </insert>
 </mapper>

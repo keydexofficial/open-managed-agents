@@ -32,7 +32,6 @@ import (
 // seed, restart servers, flush Redis, or purge an entire shared stream.
 type liveEnv struct {
 	url         string
-	cookies     []*http.Cookie
 	database    *db.DB
 	service     *codesessions.Service
 	credentials *codesessions.SessionCredentials

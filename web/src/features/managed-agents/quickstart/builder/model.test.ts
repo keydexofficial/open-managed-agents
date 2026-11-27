@@ -21,7 +21,6 @@ const catalog: BuilderCatalog = {
   capabilities: [],
   environments: [],
   skills: [],
-  providers: [],
   directory: [
     { slug: 'public', displayName: 'Public', url: 'https://public.example/mcp', authless: true, toolNames: [] },
   ],

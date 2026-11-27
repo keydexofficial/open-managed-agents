@@ -71,7 +71,7 @@ func TestMissingCredentialsRejectsReservedIdentityAfterPhaseFallback(t *testing.
 				if err := SaveState(layout, state); err != nil {
 					t.Fatal(err)
 				}
-				_, err = loadRunState(root, "/init.yaml", config.Config{}, Spec{}, ModelProvidersSpec{}, func() {})
+				_, err = loadRunState(root, "/init.yaml", config.Config{}, Spec{}, func() {})
 				reject := reserved != "none" || phase == phaseComplete
 				if (err != nil) != reject {
 					t.Fatalf("reject=%v, got %v", reject, err)

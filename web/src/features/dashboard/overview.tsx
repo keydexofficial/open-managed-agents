@@ -18,7 +18,6 @@ import { useI18n } from '@/shared/i18n';
 import { MetricStrip } from '@/shared/ui/metric-strip';
 import { documentationHref } from '@/shared/documentation';
 import { localizedWorkspaceName } from '@/shared/workspaces/display-name';
-import { quickstartModelSetupHref } from '@/shared/workspaces/model-setup-navigation';
 import { OverviewOperations } from './overview-operations';
 import { useDashboardWorkspaceScope } from './model';
 
@@ -85,12 +84,10 @@ function useOverview(workspaceId: string) {
 function OverviewStart({
   data,
   needsModels,
-  workspaceId,
   workspacePath,
 }: {
   data: WorkspaceOverview | undefined;
   needsModels: boolean;
-  workspaceId: string;
   workspacePath: string;
 }) {
   const { locale } = useI18n();
@@ -100,10 +97,7 @@ function OverviewStart({
   return (
     <section className="flex min-h-52 flex-col items-center justify-center rounded-lg border-[0.5px] border-border px-6 py-7 text-center">
       {data.agent_count === 0 && needsModels ? (
-        <LLMProviderRequired
-          compact
-          onConfigure={() => window.location.assign(quickstartModelSetupHref(workspaceId, '?mode=chat'))}
-        />
+        <LLMProviderRequired compact />
       ) : (
         <>
           <productIcons.agents className="mb-4 size-8 text-muted-foreground" aria-hidden />
@@ -231,7 +225,7 @@ export function OverviewPage() {
           }))}
         />
 
-        <OverviewStart data={data} needsModels={needsModels} workspaceId={workspaceId} workspacePath={workspacePath} />
+        <OverviewStart data={data} needsModels={needsModels} workspacePath={workspacePath} />
 
         <section
           className="rounded-lg border-[0.5px] border-border px-5 pt-4 pb-3"

@@ -397,9 +397,7 @@ describe('ConsoleShell', () => {
     expect(screen.getByText('概览')).toBeTruthy();
     expect(screen.getByText('资源')).toBeTruthy();
     fireEvent.click(screen.getByRole('link', { name: '设置' }));
-    expect(screen.getByRole('link', { name: 'API 密钥' }).getAttribute('href')).toBe(
-      '/settings/workspaces/default/keys',
-    );
+    expect(screen.getByRole('link', { name: '外观与语言' }).getAttribute('href')).toBe('/settings/appearance');
 
     fireEvent.click(screen.getByRole('button', { name: /test/i }));
     expect(screen.queryByText('组织设置')).toBeNull();
@@ -410,10 +408,10 @@ describe('ConsoleShell', () => {
 
     expect(document.documentElement.lang).toBe('en');
     expect(window.localStorage.getItem('oma.locale')).toBe('en');
-    expect(screen.getByRole('link', { name: 'LLM models' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Appearance and language' })).toBeTruthy();
   });
 
-  test('opens the workspace selector with labeled workspace items and create action', async () => {
+  test('opens the workspace selector with labeled workspace items', async () => {
     resetTestDom('https://oma.duck.ai/dashboard');
 
     renderWithWorkspaces(
@@ -433,7 +431,6 @@ describe('ConsoleShell', () => {
     expect(screen.getByText('Workspaces')).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: /Default/i }).getAttribute('aria-current')).toBe('true');
     expect(screen.getByRole('menuitem', { name: /foo/i })).toBeTruthy();
-    expect(screen.getByRole('menuitem', { name: 'Create workspace' })).toBeTruthy();
   });
 
   test('closes the workspace selector when clicking outside', async () => {
@@ -572,76 +569,6 @@ describe('ConsoleShell', () => {
     );
 
     await waitFor(() => expect(getWorkspaceMenuButton(/foo/i)).toBeTruthy());
-  });
-
-  test.each([false, true])('工作区操作入口遵循管理权限：%s', async (canManageWorkspaces) => {
-    resetTestDom('https://oma.duck.ai/dashboard');
-    const navigate = mock(async () => undefined);
-    renderWithWorkspaces(
-      <ConsoleShell
-        currentPath="/dashboard"
-        account={{ uuid: 'acct_test', email_address: 'test@example.com' }}
-        onLogout={() => undefined}
-        onNavigate={navigate}
-      >
-        <div>Dashboard</div>
-      </ConsoleShell>,
-      { canManageWorkspaces, locale: 'zh-CN' },
-    );
-    fireEvent.click(getWorkspaceMenuButton('默认'));
-    if (!canManageWorkspaces) {
-      expect(screen.queryByRole('menuitem', { name: '管理工作区' })).toBeNull();
-      expect(screen.queryByRole('menuitem', { name: /创建工作区/ })).toBeNull();
-      return;
-    }
-    expect(screen.getByRole('menuitem', { name: /创建工作区/ })).toBeTruthy();
-    const manage = screen.getByRole('menuitem', { name: '管理工作区' });
-    expect(manage.getAttribute('href')).toBe('/settings/workspaces');
-    fireEvent.click(manage);
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/settings/workspaces'));
-    await waitFor(() => expect(screen.queryByRole('menuitem', { name: '管理工作区' })).toBeNull());
-  });
-
-  test('creates a workspace with color and US residency', async () => {
-    resetTestDom('https://oma.duck.ai/dashboard');
-    const createWorkspace = mock(async (input: CreateWorkspaceInput) => ({
-      id: 'wrkspc_bar',
-      type: 'workspace' as const,
-      name: input.name,
-      display_color: input.display_color,
-      color: input.display_color,
-      data_residency: input.data_residency,
-    }));
-
-    renderWithWorkspaces(
-      <ConsoleShell
-        currentPath="/dashboard"
-        account={{ uuid: 'acct_test', email_address: 'test@example.com', display_name: 'test' }}
-        onLogout={() => undefined}
-      >
-        <div>Dashboard content</div>
-      </ConsoleShell>,
-      { createWorkspace },
-    );
-
-    fireEvent.click(getWorkspaceMenuButton(/Default/i));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Create workspace' }));
-
-    expect(screen.getByRole('button', { name: 'Create' }).hasAttribute('disabled')).toBe(true);
-
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'bar' } });
-    fireEvent.click(screen.getByRole('radio', { name: 'Sage' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
-
-    await waitFor(() => expect(createWorkspace).toHaveBeenCalled());
-    expect(createWorkspace.mock.calls[0][0]).toEqual({
-      name: 'bar',
-      display_color: '#D8D2A6',
-      data_residency: {
-        workspace_geo: 'us',
-      },
-    });
-    expect(getWorkspaceMenuButton(/bar/i)).toBeTruthy();
   });
 });
 

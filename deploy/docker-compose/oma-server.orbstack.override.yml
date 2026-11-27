@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    ports: !override
+      - "127.0.0.1:55433:5432"
+  redis:
+    ports: !override
+      - "127.0.0.1:56379:6379"
+  oma-server:
+    image: oma-server:local
+    network_mode: host
+    ports: !reset []
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:38080/readyz"]
+  caddy:
+    image: docker.io/library/caddy:alpine
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./deploy/docker-compose/Caddyfile.orbstack:/etc/caddy/Caddyfile:ro
+      - ./web/dist:/usr/share/caddy/html:ro

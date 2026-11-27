@@ -114,7 +114,7 @@ func assertTeardownFailurePreservesState(t *testing.T, teardownErr error, scenar
 
 func TestRemoveLocalStatePreservesInputs(t *testing.T) {
 	root := t.TempDir()
-	inputs := []string{"config.yaml", "dev-init.yaml", "model-providers.yaml", "secrets/provider-key"}
+	inputs := []string{"config.yaml", "dev-init.yaml", "secrets/provider-key"}
 	for _, name := range append(inputs, "env.json", "generated/state.json", "generated/credentials.json") {
 		path := filepath.Join(root, ".run", name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

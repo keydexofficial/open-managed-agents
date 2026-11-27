@@ -32,7 +32,6 @@ const catalog: BuilderCatalog = {
   agents: [],
   capabilities: [],
   environments: [],
-  providers: [],
   directory: [],
   skills: [],
 };
@@ -282,38 +281,16 @@ test('creating and recovering an additional vault preserves prior selections wit
   expect(recovered.operation).toBeNull();
 });
 
-test('catalog loads one organization collection and rejects ambiguous bare IDs', async () => {
-  const workspace = { id: 'workspace_provider', slug: 'shared', api_backend: 'messages', models: [{ id: 'common' }] };
-  const organization = {
-    id: 'organization_provider',
-    slug: 'other',
-    api_backend: 'chat_completions',
-    models: [{ id: 'common' }, { id: 'org-only' }],
-  };
+test('catalog resolves models through the LangRouter gateway without provider lookup', async () => {
   const urls: string[] = [];
   globalThis.fetch = (async (input) => {
     const url = String(input);
     urls.push(url);
-    if (url.endsWith('/workspaces/workspace/llm_providers')) return json([workspace]);
-    if (url.endsWith('/organizations/org/llm_providers')) return json([workspace, organization]);
     return json({ data: [], servers: [], skills: [], next_page: null });
   }) as typeof fetch;
   const loaded = await loadBuilderCatalog('org', 'workspace');
-  expect(urls).toContain('/api/console/organizations/org/llm_providers');
-  expect(urls.some((url) => url.includes('/directory/servers'))).toBe(false);
-  expect(builderBackend('other/org-only', loaded)).toBe('chat_completions');
-  expect(builderBackend('shared/common', loaded)).toBe('messages');
-  expect(() => builderBackend('common', loaded)).toThrow('Unable to resolve');
-  expect(urls.some((url) => url.endsWith('/workspaces/workspace/llm_providers'))).toBe(false);
-  expect(builderBackend('org-only', loaded)).toBe('chat_completions');
-  expect(builderBackend('organization_provider/org-only', loaded)).toBe('chat_completions');
-  expect(() => builderBackend('missing', loaded)).toThrow('Unable to resolve');
-  expect(() =>
-    builderBackend('common', {
-      ...loaded,
-      providers: [loaded.providers[0], { ...loaded.providers[0], id: 'second', slug: 'second' }],
-    }),
-  ).toThrow('Unable to resolve');
+  expect(urls.some((url) => url.includes('llm_providers'))).toBe(false);
+  expect(builderBackend('claude-opus-5-5', loaded)).toBe('chat_completions');
 });
 
 test('recovering a second session clears the completed test lifecycle like successful creation', async () => {

@@ -1,6 +1,5 @@
 import {
   workspaceSwitchPath,
-  workspaceApiKeysPath,
   workspaceWebhooksPath,
   workspaceTelemetryPath,
   workspaceMcpTunnelsPath,
@@ -26,19 +25,14 @@ const workspacePathByHref: Record<string, string> = {
 };
 
 const workspaceSettingsResourceByHref: Record<string, string> = {
-  '/api-keys': 'keys',
   '/webhooks': 'webhooks',
   '/telemetry': 'telemetry',
   '/mcp-tunnels': 'mcp-tunnels',
 };
 
 export function navigationHref(href: string, workspaceId: string) {
-  if (href === '/llm-models' || href === '/settings/llm') return '/settings/llm';
   if (href === '/logs') {
     return workspaceSwitchPath(href, workspaceId);
-  }
-  if (href === '/api-keys') {
-    return workspaceApiKeysPath(workspaceId);
   }
   if (href === '/webhooks') {
     return workspaceWebhooksPath(workspaceId);
@@ -59,27 +53,12 @@ export function navigationHref(href: string, workspaceId: string) {
 }
 
 export function isActivePath(currentPath: string, href: string) {
-  if (href === '/llm-models' || href === '/settings/llm') {
-    return isLLMModelsPath(currentPath);
-  }
   if (href === '/dashboard') {
     return currentPath === '/' || currentPath === '/dashboard';
   }
   const workspaceSettingsResource = workspaceSettingsResourceByHref[href];
   if (workspaceSettingsResource) {
     return isWorkspaceSettingsNavActive(currentPath, href, workspaceSettingsResource);
-  }
-  if (href === '/usage') {
-    return currentPath === '/usage';
-  }
-  if (href === '/usage/cache') {
-    return currentPath === '/usage/cache' || currentPath === '/caching';
-  }
-  if (href === '/usage/limits') {
-    return currentPath === '/usage/limits' || currentPath === '/rate-limits';
-  }
-  if (href === '/cost') {
-    return currentPath === '/cost' || /^\/workspaces\/[^/]+\/cost(\/|$)/.test(currentPath);
   }
   if (href === '/logs') {
     return currentPath === '/logs' || /^\/workspaces\/[^/]+\/logs(\/|$)/.test(currentPath);
@@ -93,23 +72,12 @@ export function isActivePath(currentPath: string, href: string) {
 
 export function isWideConsolePath(currentPath: string) {
   return (
-    isActivePath(currentPath, '/llm-models') ||
-    ['/api-keys', '/members', '/settings/members'].includes(currentPath) ||
-    /^\/settings\/workspaces\/[^/]+\/keys/.test(currentPath) ||
     currentPath === '/webhooks' ||
     /^\/settings\/workspaces\/[^/]+\/(webhooks|telemetry)/.test(currentPath) ||
     isMcpTunnelsPath(currentPath) ||
     isBuildPath(currentPath) ||
     isAnalyticsPath(currentPath) ||
     isManagedAgentsPath(currentPath)
-  );
-}
-
-function isLLMModelsPath(path: string) {
-  return (
-    ['/llm-models', '/settings/llm', '/settings/llm/organization'].includes(path) ||
-    /^\/settings\/workspaces\/[^/]+\/llm(\/|$)/.test(path) ||
-    /^\/workspaces\/[^/]+\/llm-models(\/|$)/.test(path)
   );
 }
 
@@ -137,19 +105,14 @@ export function isSessionDetailPath(currentPath: string) {
 
 function isBuildPath(currentPath: string) {
   return (
-    ['/workbench', '/llm-models', '/playground', '/files', '/skills', '/mcp-servers', '/batches'].includes(
-      currentPath,
-    ) ||
+    ['/workbench', '/playground', '/files', '/skills', '/mcp-servers', '/batches'].includes(currentPath) ||
     currentPath.startsWith('/workbench/') ||
-    /^\/workspaces\/[^/]+\/(?:llm-models|playground|files|skills|mcp-servers|batches)(\/|$)/.test(currentPath)
+    /^\/workspaces\/[^/]+\/(?:playground|files|skills|mcp-servers|batches)(\/|$)/.test(currentPath)
   );
 }
 
 function isAnalyticsPath(currentPath: string) {
-  return (
-    ['/usage', '/usage/cache', '/usage/limits', '/caching', '/rate-limits', '/cost', '/logs'].includes(currentPath) ||
-    /^\/workspaces\/[^/]+\/(?:cost|logs)(\/|$)/.test(currentPath)
-  );
+  return currentPath === '/logs' || /^\/workspaces\/[^/]+\/logs(\/|$)/.test(currentPath);
 }
 
 function isMcpTunnelsPath(currentPath: string) {

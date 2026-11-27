@@ -69,7 +69,13 @@ type UsageAggregate struct {
 }
 
 func (d *DB) InsertUsageRecord(ctx context.Context, record UsageRecord) error {
-	return NewUsageRecordMapper(d.mapperDB).Insert(ctx, record)
+	if err := NewUsageRecordMapper(d.mapperDB).Insert(ctx, record); err != nil {
+		return err
+	}
+	if record.SessionExternalID != "" {
+		_ = d.RefreshSessionCost(ctx, record.WorkspaceUUID, record.SessionExternalID)
+	}
+	return nil
 }
 
 func (d *DB) AggregateUsage(ctx context.Context, query UsageQuery) ([]UsageAggregate, error) {
@@ -92,15 +98,30 @@ func (d *DB) BackfillUsageRecords(ctx context.Context, limit int) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	type sessionRef struct {
+		workspaceUUID string
+		sessionID     string
+	}
+	affected := make(map[sessionRef]struct{})
 	err = d.mapperDB.Transaction(ctx, func(executor yourbatis.Executor) error {
 		for _, row := range rows {
-			if err := insertSessionUsageRecord(ctx, executor, row.event()); err != nil {
+			event := row.event()
+			if err := insertSessionUsageRecord(ctx, executor, event); err != nil {
 				return err
+			}
+			if event.SessionExternalID != "" {
+				affected[sessionRef{workspaceUUID: event.WorkspaceUUID, sessionID: event.SessionExternalID}] = struct{}{}
 			}
 		}
 		return nil
 	})
-	return len(rows), err
+	if err != nil {
+		return len(rows), err
+	}
+	for ref := range affected {
+		_ = d.RefreshSessionCost(ctx, ref.workspaceUUID, ref.sessionID)
+	}
+	return len(rows), nil
 }
 
 type UsageDimension struct {

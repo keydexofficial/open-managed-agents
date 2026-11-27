@@ -15,6 +15,18 @@ type ChannelsConfig struct {
 	OMAURL string `yaml:"oma_url"`
 }
 
+type ExternalIntegrationConfig struct {
+	SessionCookieNames  []string      `yaml:"session_cookie_names"`
+	Issuer              string        `yaml:"issuer"`
+	APIBaseURL          string        `yaml:"api_base_url"`
+	GatewayBaseURL      string        `yaml:"gateway_base_url"`
+	LoginURL            string        `yaml:"login_url"`
+	SessionCookieDomain string        `yaml:"session_cookie_domain"`
+	RequestTimeout      time.Duration `yaml:"request_timeout"`
+	SessionTTL          time.Duration `yaml:"session_ttl"`
+	Enabled             bool          `yaml:"enabled"`
+}
+
 type Config struct {
 	BrainImageAttachments  BrainImageAttachmentConfig `yaml:"brain_image_attachments"`
 	Channels               ChannelsConfig             `yaml:"channels"`
@@ -43,6 +55,7 @@ type Config struct {
 	TelemetryExport        TelemetryExportConfig      `yaml:"telemetry_export"`
 	Vault                  VaultConfig                `yaml:"vault"`
 	Bootstrap              BootstrapConfig            `yaml:"bootstrap"`
+	ExternalIntegration    ExternalIntegrationConfig  `yaml:"external_integration"`
 }
 
 type WebToolsConfig struct {

@@ -51,10 +51,6 @@ func workspaceAlreadyExists(w http.ResponseWriter) {
 	writeJSON(w, http.StatusConflict, map[string]string{"error": "Workspace already exists"})
 }
 
-func invalidEmailLoginRequest(cause error) error {
-	return apperr.New(apperr.InvalidArgument, "Invalid email login request", cause)
-}
-
 func writeConsoleWorkspaceMemberError(w http.ResponseWriter, err error) {
 	status, code, message := http.StatusInternalServerError, "workspace_member_operation_failed", "Could not update workspace membership."
 	switch {
@@ -89,22 +85,10 @@ func writeUsageScopeConflict(w http.ResponseWriter) {
 	writeJSON(w, http.StatusBadRequest, map[string]string{"error": "workspace_scope_conflict"})
 }
 
-func writeLLMProviderBackendError(w http.ResponseWriter) {
-	writeLLMProviderError(w, http.StatusBadRequest, "api_backend_invalid", "api_backend must be messages or chat_completions")
-}
-
 func trajectoryWorkspaceRequired() error {
 	return apperr.New(apperr.InvalidArgument, "workspace is required", nil)
 }
 
 func invalidOverviewQuery(w http.ResponseWriter) {
 	writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_overview_query", "message": "days must be 7 or 30 and timezone must be a valid IANA timezone"})
-}
-
-func writeLLMProviderManagementDenied(w http.ResponseWriter) {
-	writeLLMProviderError(w, http.StatusForbidden, "llm_provider_management_denied", "Only the creator or an organization administrator can manage this LLM provider.")
-}
-
-func writeLLMProviderCreatorRequired(w http.ResponseWriter) {
-	writeLLMProviderError(w, http.StatusForbidden, "llm_provider_creator_required", "An authenticated account is required to create an LLM provider.")
 }

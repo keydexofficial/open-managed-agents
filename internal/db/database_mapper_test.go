@@ -72,4 +72,49 @@ func TestAPIKeyAuthenticationMapperBuilder(t *testing.T) {
 		wantSensitiveArgumentNames: []string{"keyHash"},
 		wantSQLFragments:           []string{"WHERE ak.key_hash = $1", "ak.status = 'active'"},
 	})
+	assertMapperBuilderContract(t, mapperBuilderContract{
+		statement:                  adminAPIKeyMapperFindActiveByTokenStatement,
+		bound:                      buildAdminAPIKeyMapperFindActiveByToken(yourbatis.DialectPostgres, "token"),
+		wantID:                     "AdminAPIKeyMapper.FindActiveByToken",
+		wantKind:                   yourbatis.StatementSelect,
+		wantArgumentNames:          []string{"token"},
+		wantSensitiveArgumentNames: []string{"token"},
+		wantSQLFragments:           []string{"FROM public.\"api_key\"", "a.token = $1", "COALESCE(p.status, 'active') = 'active'"},
+	})
+}
+
+func TestLangRouterKeyMapperBuilders(t *testing.T) {
+	organizationUUID := "11111111-1111-4111-8111-111111111111"
+	assertMapperBuilderContract(t, mapperBuilderContract{
+		statement: langRouterKeyMapperFindActiveTokenStatement,
+		bound: buildLangRouterKeyMapperFindActiveToken(yourbatis.DialectPostgres, langRouterKeyParams{
+			OrganizationUUID: organizationUUID,
+		}),
+		wantID:            "LangRouterKeyMapper.FindActiveToken",
+		wantKind:          yourbatis.StatementSelect,
+		wantArgumentNames: []string{"params.OrganizationUUID"},
+		wantSQLFragments: []string{
+			"a.description = 'Open Managed Agents'",
+			"p.mode <> 'api-keys'",
+			"COALESCE(p.status, 'active') = 'active'",
+			"COALESCE(o.status, 'active') = 'active'",
+		},
+	})
+	assertMapperBuilderContract(t, mapperBuilderContract{
+		statement: langRouterKeyMapperEnsureActiveTokenStatement,
+		bound: buildLangRouterKeyMapperEnsureActiveToken(yourbatis.DialectPostgres, langRouterEnsureParams{
+			Token:            "lgrouter_test_token",
+			OrganizationUUID: organizationUUID,
+		}),
+		wantID:                     "LangRouterKeyMapper.EnsureActiveToken",
+		wantKind:                   yourbatis.StatementSelect,
+		wantArgumentNames:          []string{"params.OrganizationUUID", "params.Token"},
+		wantSensitiveArgumentNames: []string{"params.Token"},
+		wantSQLFragments: []string{
+			"'oma_default_' || project_id",
+			"ON CONFLICT (id) DO NOTHING",
+			"p.mode <> 'api-keys'",
+			"CASE p.mode WHEN 'credits' THEN 0 WHEN 'hybrid' THEN 1 ELSE 2 END",
+		},
+	})
 }

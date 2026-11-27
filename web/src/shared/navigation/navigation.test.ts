@@ -19,10 +19,8 @@ const account = {
   permissions: ['organization:manage', 'members:manage'],
 };
 
-test('ordinary users cannot see organization management', () => {
-  const member = { ...account, permissions: [] };
-  expect(visibleSettingsGroups(member, 'org').map((group) => group.id)).toEqual(['access', 'activity', 'personal']);
-  expect(visibleSettingsGroups(account, 'other').map((group) => group.id)).not.toContain('organization');
+test('settings only expose operations and personal preferences', () => {
+  expect(visibleSettingsGroups(account, 'org').map((group) => group.id)).toEqual(['operations', 'personal']);
 });
 
 test('workspace resources do not match the organization workspace directory', () => {
@@ -30,20 +28,17 @@ test('workspace resources do not match the organization workspace directory', ()
     expect(isSettingsPath(`/settings/workspaces/w/${resource}`)).toBe(false);
     expect(isSettingsPath(`/settings/workspaces/w/${resource}/resource`)).toBe(false);
   }
-  expect(isSettingsPath('/settings/workspaces')).toBe(true);
-  expect(isSettingsPath('/settings/workspaces/w/keys')).toBe(true);
-  expect(isSettingsPath('/workspaces/w/observability')).toBe(true);
+  expect(isSettingsPath('/settings/workspaces')).toBe(false);
+  expect(isSettingsPath('/settings/workspaces/w/keys')).toBe(false);
+  expect(isSettingsPath('/workspaces/w/observability')).toBe(false);
+  expect(isSettingsPath('/settings/workspaces/w/telemetry')).toBe(true);
 });
 
-test('settings use the confirmed four groups and organization-level model and telemetry entries', () => {
+test('settings use operations and personal preferences', () => {
   const groups = visibleSettingsGroups(account, 'org');
-  expect(groups.map((group) => group.id)).toEqual(['access', 'activity', 'organization', 'personal']);
-  expect(groups[0].children.map((item) => item.href)).toEqual(['/settings/llm', '/api-keys']);
-  expect(groups[2].children.map((item) => item.href)).toEqual([
-    '/settings/members',
-    '/settings/workspaces',
-    '/settings/organization',
-  ]);
+  expect(groups.map((group) => group.id)).toEqual(['operations', 'personal']);
+  expect(groups[0].children.map((item) => item.href)).toEqual(['/observability', '/settings/telemetry']);
+  expect(groups[1].children.map((item) => item.href)).toEqual(['/settings/appearance']);
   const resources = consoleNavigation.find((item) => item.type === 'group');
   expect(resources?.type === 'group' && resources.children.map((item) => item.href)).toEqual([
     '/files',
@@ -59,13 +54,11 @@ test('settings use the confirmed four groups and organization-level model and te
 });
 
 test('scope labels reflect actual ownership', () => {
-  expect(settingScope('/settings/llm')).toBe('organization');
-  expect(settingScope('/settings/llm/organization')).toBe('organization');
-  expect(settingScope('/settings/workspaces/team/llm')).toBe('organization');
   expect(settingScope('/settings/telemetry')).toBe('organization');
+  expect(settingScope('/settings/workspaces/w/telemetry')).toBe('organization');
   expect(settingScope('/usage')).toBe('organization');
-  expect(settingScope('/settings/profile')).toBe('personal');
-  expect(settingScope('/settings/workspaces/w/keys')).toBe('workspace');
+  expect(settingScope('/settings/appearance')).toBe('personal');
+  expect(settingScope('/settings/workspaces/w/webhooks')).toBe('workspace');
 });
 
 test('each navigation group and module has a distinct icon shape', () => {
@@ -105,15 +98,14 @@ test('legacy workspace telemetry uses organization settings before redirecting',
   const path = '/settings/workspaces/workspace-b/telemetry';
   expect(isSettingsPath(path)).toBe(true);
   expect(settingsItem(path)?.href).toBe('/settings/telemetry');
-  expect(settingsItem(path)?.group.id).toBe('activity');
+  expect(settingsItem(path)?.group.id).toBe('operations');
   expect(settingScope(path)).toBe('organization');
 });
 
 test.each(['/settings/billing', '/billing', '/settings/limits', '/settings/service-accounts'])(
-  'legacy settings path %s keeps the settings shell',
+  'removed legacy settings path %s is not a settings page',
   (path) => {
-    expect(isSettingsPath(path)).toBe(true);
-    expect(settingScope(path)).toBe('organization');
+    expect(isSettingsPath(path)).toBe(false);
   },
 );
 
@@ -125,12 +117,4 @@ test.each(['en', 'zh-CN'])('channels follows skills in the %s resource navigatio
   const skills = items.findIndex((item) => item.href === '/skills');
   expect(items[skills + 1].href).toBe('/channels');
   expect(items[skills + 1].icon).toBe(productIcons.channels);
-});
-
-test('legacy model routes select the organization settings entry', () => {
-  for (const path of ['/settings/workspaces/team/llm', '/settings/llm/organization', '/settings/llm']) {
-    expect(settingsItem(path)?.href).toBe('/settings/llm');
-    expect(isActivePath(path, '/llm-models')).toBe(true);
-  }
-  expect(navigationHref('/llm-models', 'team')).toBe('/settings/llm');
 });

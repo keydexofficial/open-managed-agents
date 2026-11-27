@@ -95,5 +95,5 @@ func (tx *PlatformAdminTx) RemoveMember(ctx context.Context, organizationUUID, m
 	if rows == 0 {
 		return ErrNotFound
 	}
-	return NewConsoleWorkspaceMemberMapper(tx.executor).SoftDeleteByOrganizationUser(ctx, params)
+	return nil
 }

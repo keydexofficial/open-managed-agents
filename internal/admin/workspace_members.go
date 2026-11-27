@@ -9,22 +9,6 @@ import (
 	"github.com/superduck-ai/open-managed-agents/internal/workspaceaccess"
 )
 
-func (s *Service) CreateWorkspaceMember(ctx context.Context, principal auth.Principal, workspaceID string, req createWorkspaceMemberRequest) (workspaceMemberResponse, error) {
-	member, err := workspaceaccess.ChangeMember(ctx, s.db, principal, workspaceID, req.UserID, req.WorkspaceRole, "create")
-	return workspaceMemberFromRecord(member), mapAdminDBError(err, "Workspace member not found")
-}
-func (s *Service) UpdateWorkspaceMember(ctx context.Context, principal auth.Principal, workspaceID, userID string, req updateWorkspaceMemberRequest) (workspaceMemberResponse, error) {
-	member, err := workspaceaccess.ChangeMember(ctx, s.db, principal, workspaceID, userID, req.WorkspaceRole, "update")
-	return workspaceMemberFromRecord(member), mapAdminDBError(err, "Workspace member not found")
-}
-func (s *Service) DeleteWorkspaceMember(ctx context.Context, principal auth.Principal, workspaceID, userID string) (map[string]string, error) {
-	member, err := workspaceaccess.ChangeMember(ctx, s.db, principal, workspaceID, userID, "", "delete")
-	if err != nil {
-		return nil, mapAdminDBError(err, "Workspace member not found")
-	}
-	return map[string]string{"type": "workspace_member_deleted", "user_id": member.UserExternalID, "workspace_id": member.WorkspaceExternalID}, nil
-}
-
 func (s *Service) memberManagementWorkspace(ctx context.Context, principal auth.Principal, workspaceID string) (db.AdminWorkspace, error) {
 	if !principal.WorkspaceAccess.ManageOrganization() {
 		workspace, access, err := workspaceaccess.New(s.db).ResolvePrincipal(ctx, principal, workspaceID)

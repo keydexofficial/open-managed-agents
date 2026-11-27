@@ -1,6 +1,4 @@
-import { WorkspaceApiKeysContent } from '../settings/WorkspaceApiKeysPage';
 import { WorkspaceWebhooksContent } from '../settings/WorkspaceWebhooksPage';
-import { WorkspaceMembersPage } from '../settings/WorkspaceMembersPage';
 import { BatchesPage } from './batches';
 import {
   ClaudeCodeSettingsPage,
@@ -20,15 +18,11 @@ type DashboardPageProps = {
 };
 
 export { BatchesPage } from './batches';
-export { ConsolePlaceholderPage, MembersPage } from './feature-pages';
+export { ConsolePlaceholderPage } from './feature-pages';
 export { FilesPage } from './files';
 export { SkillsPage };
 
 export function DashboardPage({ section = 'dashboard' }: DashboardPageProps) {
-  if (section === 'api-keys') {
-    return <WorkspaceApiKeysContent />;
-  }
-
   switch (section) {
     case 'dashboard':
       return <DashboardHome />;
@@ -46,8 +40,6 @@ export function DashboardPage({ section = 'dashboard' }: DashboardPageProps) {
       return <SkillsPage initialSkillId={currentSkillId()} />;
     case 'batches':
       return <BatchesPage />;
-    case 'members':
-      return <WorkspaceMembersPage />;
     case 'limits':
     case 'service-accounts':
     case 'privacy-controls':

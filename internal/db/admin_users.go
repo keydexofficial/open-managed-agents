@@ -78,13 +78,6 @@ func (d *DB) DeleteAdminUser(ctx context.Context, organizationUUID, externalID s
 		if deleteErr != nil {
 			return mapNoRows(deleteErr)
 		}
-		if deleteErr = mapper.SoftDeleteWorkspaceMembersByUserUUID(
-			ctx,
-			organizationUUID,
-			deleted.UUID,
-		); deleteErr != nil {
-			return deleteErr
-		}
 		user = deleted
 		return nil
 	})

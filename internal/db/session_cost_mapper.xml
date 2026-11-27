@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mapper namespace="SessionCostMapper">
+    <select id="Context" resultType="sessionCostContextRow">
+        SELECT
+            s.uuid AS session_uuid,
+            s.external_id AS session_id,
+            o.id AS organization_id,
+            p.id AS project_id,
+            COALESCE(uo.user_id, '') AS user_id,
+            COALESCE(a.id, '') AS api_key_id,
+            COALESCE((
+                SELECT SUM(sized.size_bytes)
+                FROM (
+                    SELECT DISTINCT f.uuid, f.size_bytes
+                    FROM session_resources r
+                    JOIN files f ON f.uuid = r.file_uuid
+                    WHERE r.session_uuid = s.uuid
+                      AND r.deleted_at IS NULL
+                      AND f.deleted_at IS NULL
+                ) sized
+            ), 0) + COALESCE((
+                SELECT SUM(t.size_bytes)
+                FROM transcript_archives t
+                JOIN code_sessions cs ON cs.workspace_uuid = t.workspace_uuid
+                    AND cs.external_id = t.code_session_external_id
+                WHERE cs.session_uuid = s.uuid
+                  AND cs.deleted_at IS NULL
+                  AND t.state != 'deleting'
+            ), 0) AS storage_bytes,
+            GREATEST(0, EXTRACT(EPOCH FROM (COALESCE(s.archived_at, NOW()) - s.created_at)))::double precision AS duration_seconds,
+            to_char(s.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS started_at,
+            to_char(COALESCE(s.archived_at, s.updated_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS ended_at
+        FROM sessions s
+        JOIN public."organization" o ON o.uuid = s.organization_uuid
+        JOIN public."project" p ON p.uuid = s.workspace_uuid
+        LEFT JOIN public."user_organization" uo ON uo.uuid = s.runtime_user_uuid
+        LEFT JOIN public."api_key" a ON a.uuid = s.created_by_api_key_uuid
+        WHERE s.workspace_uuid = #{params.WorkspaceUUID}
+          AND s.external_id = #{params.SessionExternalID}
+          AND s.deleted_at IS NULL
+    </select>
+
+    <insert id="Upsert" result="exec">
+        INSERT INTO oma_session_costs (
+            session_id, session_uuid,
+            organization_id, project_id, user_id, api_key_id,
+            llm_cost_cents, input_tokens, output_tokens,
+            sandbox_duration_seconds, sandbox_duration_cost_cents,
+            sandbox_storage_gib_seconds, sandbox_storage_cost_cents,
+            total_cost_cents, started_at, ended_at, updated_at
+        ) VALUES (
+            #{params.SessionID}, #{params.SessionUUID},
+            #{params.OrganizationID}, #{params.ProjectID}, #{params.UserID}, NULLIF(#{params.APIKeyID}, ''),
+            #{params.LLMCostCents}, #{params.InputTokens}, #{params.OutputTokens},
+            #{params.SandboxDurationSeconds}, #{params.SandboxDurationCostCents},
+            #{params.SandboxStorageGiBSeconds}, #{params.SandboxStorageCostCents},
+            #{params.TotalCostCents}, #{params.StartedAt}::timestamptz, #{params.EndedAt}::timestamptz, NOW()
+        )
+        ON CONFLICT (session_id) DO UPDATE SET
+            session_uuid = EXCLUDED.session_uuid,
+            organization_id = EXCLUDED.organization_id,
+            project_id = EXCLUDED.project_id,
+            user_id = EXCLUDED.user_id,
+            api_key_id = EXCLUDED.api_key_id,
+            llm_cost_cents = EXCLUDED.llm_cost_cents,
+            input_tokens = EXCLUDED.input_tokens,
+            output_tokens = EXCLUDED.output_tokens,
+            sandbox_duration_seconds = EXCLUDED.sandbox_duration_seconds,
+            sandbox_duration_cost_cents = EXCLUDED.sandbox_duration_cost_cents,
+            sandbox_storage_gib_seconds = EXCLUDED.sandbox_storage_gib_seconds,
+            sandbox_storage_cost_cents = EXCLUDED.sandbox_storage_cost_cents,
+            total_cost_cents = EXCLUDED.total_cost_cents,
+            started_at = EXCLUDED.started_at,
+            ended_at = EXCLUDED.ended_at,
+            updated_at = NOW()
+    </insert>
+</mapper>
