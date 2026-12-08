@@ -166,7 +166,6 @@ export function ChannelWizardFormPage({
           setQr((current) => (current ? { ...current, status: 'bound' } : null));
           setPollError('');
           void queryClient.invalidateQueries({ queryKey: ['workspace-channels', workspaceId] });
-          void queryClient.invalidateQueries({ queryKey: ['channel-detail', workspaceId, targetAgentId, saved.id] });
           return;
         }
         const next = await anthropicBetaApi.channels.qr<ChannelQr>(workspaceId, saved.id, targetAgentId);
@@ -229,8 +228,7 @@ export function ChannelWizardFormPage({
         ...resourceFormValues(channelResourceValues(next)),
       }));
       void queryClient.invalidateQueries({ queryKey: ['workspace-channels', workspaceId] });
-      void queryClient.invalidateQueries({ queryKey: ['channel-detail', workspaceId, targetAgentId, next.id] });
-      onNavigate(channelDetailPath(workspaceId, targetAgentId!, next.id));
+      onNavigate(channelDetailPath(workspaceId, next.id));
     } catch (err) {
       setError(
         toRecord(err)?.code === 'channel_app_already_bound'

@@ -265,6 +265,7 @@ func NewServer(deps ServerDeps) *Server {
 	})
 	s.codeSessions.WithOAuthCredentials(s.sessions.WaitForOAuthCredential)
 	channelService.WithOAuthProviders(envOAuthProviders, s.startChannelMCPOAuth)
+	codeSessionService.WithToolOAuthAvailability(channelService.AllowsToolOAuth)
 	if deps.SandboxLifecycle != nil {
 		s.sessions.WithSandboxReclaimer(deps.SandboxLifecycle)
 	}
