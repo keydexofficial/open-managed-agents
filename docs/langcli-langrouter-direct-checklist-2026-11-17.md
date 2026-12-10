@@ -79,42 +79,46 @@ OMA 投递 worker 时会把用户图片/文档改写成：
 
 ---
 
-## 4. 模型协议和模型名要逐个确认
+## 4. 模型协议和模型名
 
-Langcli 按模型名选择协议：
+Langcli 与 LangRouter 同属一个项目体系，模型协议、工具调用、流式 usage、thinking 已由半年实践验证，**不再作为待确认风险**。OMA 侧仍需保证的是模型表对齐和版本固定：
 
-- `claude-*` → Anthropic `/v1/messages`
-- `kimi-k2.5`、`deepseek-flash`、`glm-5.2` 等 canonical 非 Claude 名 → OpenAI `/v1/chat/completions`
-- 其他名字 → 默认 Anthropic 协议
+- OMA 的模型名必须是 LangRouter 接受的模型名；
+- Langcli 的 canonical 名路由（非 Claude → OpenAI `/v1/chat/completions`，Claude → Anthropic `/v1/messages`）与 LangRouter 的端点匹配；
+- 固定 Langcli 与 LangRouter 的版本，并同步模型表；
+- `langrouter/auto` 建议不要用于 OMA Agent 的固定模型，避免 per-agent 约束和复现性变差。
 
-LangRouter 同时支持 web search/fetch；还需要确认它对每个模型支持哪种协议，以及工具调用、流式 usage、thinking 的格式是否和 Langcli 的客户端一致。OMA 的 `api_backend` 在直连模式下不再决定协议，不能作为依据。
-
-如果 LangRouter 对非 Claude 模型只支持 OpenAI 协议，那 Langcli 的 canonical 路由正好匹配；如果它只支持 Anthropic 协议，就需要强制 firstParty 或调整模型名。
-
-- [ ] 已列出所有 LangRouter 模型名
-- [ ] 已确认每个模型使用 Anthropic 还是 OpenAI 协议
-- [ ] 已验证工具调用格式
-- [ ] 已验证流式 usage / thinking
-- [ ] 已固定 Langcli 版本并记录模型表
-- [ ] 已确认是否使用 `langrouter/auto`（建议 OMA Agent 不使用）
+- [x] Langcli ↔ LangRouter 的协议、工具调用、流式 usage、thinking 一致性（已有半年实践验证）
+- [ ] OMA 模型名与 LangRouter 模型名一致
+- [ ] 已固定 Langcli 与 LangRouter 版本
+- [ ] 已同步并记录模型表
+- [ ] 已决定是否允许 `langrouter/auto`
 
 ---
 
-## 5. OMA 的模型计费/预算/观测会消失
+## 5. 模型计费/预算/观测：已决策迁移到 LangRouter
 
-直连后：
+已确认的产品方向：OMA web 界面中的模型计费、预算、观测相关功能整合到 LangRouter 项目。直连后：
 
-- `/v1/messages` 的 usage、session budget、计费、模型请求 span 不再产生；
+- `/v1/messages` 的 usage、session budget、计费、模型请求 span 不再由 OMA 产生；
 - 公开 `model_request_start/end` 事件消失；
 - per-agent 模型约束变成建议值，用户可用 `/model` 改；
 - 模型费用由 LangRouter 直接向用户收，OMA 无法可信计量。
 
-如果 OMA 仍要展示/限制模型用量，需要重新定义；如果费用完全由 LangRouter 承担，就把 OMA 的预算/计费改成平台/工具用量或直接关闭模型预算。
+这解决了“OMA UI 是否要展示模型用量”的问题，但 OMA 后端仍有需要处理的合同：
 
-- [ ] 已确认模型费用由谁收取
-- [ ] 已确认 OMA 是否还需要模型 usage 展示
-- [ ] 已确认 session budget 是否仍需执行
-- [ ] 已定义模型请求 span/公开事件缺失后的替代方案
+- OMA 的 Session usage / budget API 和数据库字段是否保留、返回什么；
+- `agent_mode=brain`、Batch、Workbench 等非直连 sandbox 路径是否仍使用 OMA 模型代理；
+- 如果用户仍能通过 OMA API 设置 session budget，直连模式下由谁执行；
+- OMA 公开事件/历史中缺失 `model_request_*` 是否破坏 SDK/API 兼容性；
+- LangRouter UI 如何把模型用量归属到 OMA 的 organization/workspace/session/agent。
+
+- [x] 已决策模型计费/预算/观测 UI 迁移到 LangRouter
+- [ ] 已定义 OMA Session usage/budget API 在直连 sandbox 下的返回值或弃用语义
+- [ ] 已确认非直连路径（brain/Batch/Workbench）是否继续使用 OMA 模型代理
+- [ ] 已确认 session budget 的执行方（LangRouter 或 OMA）
+- [ ] 已处理 `model_request_*` 公开事件/历史缺失的兼容性
+- [ ] 已定义 LangRouter 侧 usage 到 OMA org/workspace/session/agent 的归属方式
 - [ ] 已确认 per-agent 模型约束是否仍可接受为建议值
 
 ---
@@ -155,6 +159,24 @@ WebFetch 还有本地直连 fallback，在放开出站后可以访问内网地�
 - [ ] 已更新 SDK 示例、文档和测试
 - [ ] 已决定 `langrouter/auto` 是否允许
 
+## 8. OMA ↔ LangRouter 产品整合边界
+
+如果模型计费/预算/观测 UI 迁到 LangRouter，需要明确两个系统之间的数据归属和关联方式：
+
+- **身份映射**：OMA 的 organization/workspace/user/session/agent 如何对应 LangRouter 的 account/usage 维度；
+- **请求关联**：Langcli 的模型请求需要携带足够稳定的关联 ID（或通过 per-user key 归属），否则 LangRouter 只能按用户汇总，不能按 OMA session/agent 归因；
+- **计费拆分**：OMA 平台/工具费用与 LangRouter 模型费用如何分别展示、开票和对账；
+- **模型目录归属**：LangRouter 模型表成为 source of truth 后，OMA Agent/Session API 如何校验模型名、何时同步；
+- **数据保留/合规**：LangRouter 的 prompt/response/usage 保留策略与 OMA 的租户隔离、审计要求如何对齐；
+- **UI/API 所有权**：OMA web UI 迁移后，OMA 后端哪些 usage/budget API 保留、哪些标记为不适用于直连 sandbox。
+
+- [ ] 已定义 OMA → LangRouter 的身份映射
+- [ ] 已定义模型请求的 session/agent 关联 ID
+- [ ] 已定义平台费用与模型费用的拆分/对账
+- [ ] 已定义模型目录的 source of truth 和同步方式
+- [ ] 已对齐数据保留与合规要求
+- [ ] 已列出 OMA 保留/弃用的 usage/budget API
+
 ---
 
 ## 最小落地清单
@@ -163,8 +185,9 @@ WebFetch 还有本地直连 fallback，在放开出站后可以访问内网地�
 - [ ] 注入 `ANTHROPIC_AUTH_TOKEN=<用户 LangRouter key>`，移除 `anthropic_oauth` FD，实测模型和 Web 工具都使用该 key
 - [ ] 显式关闭 `CCR_UPSTREAM_PROXY_ENABLED`，并验证 `GIT_SSL_CAINFO`、Bash/MCP 出站行为
 - [ ] 解决 `source.type=file` 附件解析
-- [ ] 明确每个 LangRouter 模型的协议、工具调用、流式 usage
-- [ ] 重定义模型 usage/budget/billing/observability
+- [ ] 同步 LangRouter 模型表并校验 OMA 模型名/协议路由
+- [ ] 明确模型 usage/budget/billing/observability 由 LangRouter 承担，OMA 只保留 session/工具计量
+- [ ] 处理 OMA Session usage/budget API 与 `model_request_*` 事件的兼容性/弃用
 - [ ] 明确 Web 工具策略/SSRF/审计由谁承担
 - [ ] E2E 覆盖：图片/PDF、工具调用、流式、resume、subagents、WebSearch/WebFetch、key 轮换
 
