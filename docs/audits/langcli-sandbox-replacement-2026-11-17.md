@@ -340,7 +340,8 @@ ACP 的合理用途：
 | 遥测/egress | 只允许 OMA 与策略内主机 | 有 LangRouter 拉取；自动更新/插件需禁用 | **需加固** |
 | 自动更新 | 不应发生 | 受 `DISABLE_AUTOUPDATER` 控制 | 增加 |
 | 插件市场 | 不应后台刷新 | 受 `DISABLE_AUTOUPDATER`/官方市场开关控制 | 增加 `DISABLE_AUTOUPDATER` |
-| 版本兼容 | 已核对 2.1.251 / 2.1.278 | 基线未声明 | 必须差分实测 |
+| 模型 usage/budget/计费/观测 | 原由 OMA `/v1/messages` 产生 | 直连后 OMA 不再产生；已决策模型 UI 迁移到 LangRouter | OMA 的 Session usage/budget API、`model_request_*` 事件和非直连路径仍需重新定义 |
+| 版本兼容 | 已核对 2.1.251 / 2.1.278 | Langcli↔LangRouter 已验证；Langcli↔OMA 基线未声明 | OMA CCRv2/权限/transcript 仍需差分实测 |
 
 ---
 
@@ -384,7 +385,7 @@ ACP 的合理用途：
 
 ### P0-2：LangRouter 硬编码出站与 Web 工具不兼容
 
-> 注意：如果部署方明确把 LangRouter 作为 sandbox 的模型 + Web provider，并让 `ANTHROPIC_BASE_URL` 指向 `https://api.langrouter.ai`，那么这不是“provider 选择错误”，而是 BYO LangRouter 架构。此时 WebSearch/WebFetch 走 LangRouter 是预期行为；本节的问题收缩为 OMA 策略/计费/审计旁路，以及下文 `ANTHROPIC_BASE_URL` 双用、附件解析和 key 注入问题。
+> 注意：如果部署方明确把 LangRouter 作为 sandbox 的模型 + Web provider，并让 `ANTHROPIC_BASE_URL` 指向 `https://api.langrouter.ai`，那么这不是“provider 选择错误”，而是 BYO LangRouter 架构。此时 WebSearch/WebFetch 走 LangRouter 是预期行为。若 Langcli 与 LangRouter 同属一个项目体系（已确认高度协同），则“第三方依赖/协议一致性”风险也相应关闭；本节剩下的问题是 OMA 策略/计费/审计旁路，以及下文 `ANTHROPIC_BASE_URL` 双用、附件解析和 key 注入。
 
 证据：
 
@@ -520,7 +521,10 @@ CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST=1
 
 ### P1-3：版本兼容与协议漂移
 
-OMA 文档明确写过已核对 Claude Code `2.1.251` 与 `2.1.278`（`docs/design/be/messages-proxy.md:161`、`docs/design/be/ccrv2/ccr-v2-worker-sse-fanout.md:252`、`docs/design/be/subagent-delegation.md:6`）。
+这里需要区分两条协议链：
+
+1. **Langcli ↔ LangRouter（模型/Web 协议）**：已由用户确认同属一个项目体系，高度协同，工具调用、流式 usage、thinking 经过半年实践检验。此项不再作为待确认风险；OMA 侧只需要保证模型名与 LangRouter 模型表一致，并固定两端版本。
+2. **Langcli ↔ OMA（CCRv2 worker / 权限 / internal-events）**：仍需要差分验证。OMA 文档明确写过已核对 Claude Code `2.1.251` 与 `2.1.278`（`docs/design/be/messages-proxy.md:161`、`docs/design/be/ccrv2/ccr-v2-worker-sse-fanout.md:252`、`docs/design/be/subagent-delegation.md:6`）。
 
 Langcli 仓库没有声明基线 Claude Code 版本：
 
@@ -528,7 +532,7 @@ Langcli 仓库没有声明基线 Claude Code 版本：
 - 代码包含较新的 `--effort`、`xhigh`、`list_models`、`SessionModelState` 等特性，说明基线在 2.1.2xx 附近，但不能据此断言完全一致。
 - CHANGELOG 只记录 Langcli 自己的模型/功能变更，不记录上游版本。
 
-结论：端点集合与载荷形状高度同源，但必须做真实差分验证，不能仅凭源码相似性判定兼容。
+结论：Langcli 与 LangRouter 的模型协议可以视为已验证；Langcli 与 OMA 的 CCRv2/权限/transcript 协议仍需真实差分验证，不能仅凭源码相似性判定兼容。
 
 ### P1-4：镜像集成与启动成本
 
@@ -713,6 +717,7 @@ Memory 与 transcript 是独立后端域；如果本次改动只替换 harness�
 - `docs/design/be/e2b-sandbox-image-contract.md`：Agent runtime 不再固定为 `/opt/claude-code/bin/claude`，说明 Langcli 路径、Node 依赖、vendor、`CLAUDE_CONFIG_DIR`。
 - `docs/en/sandbox-runtime-reference.mdx`：Agent runtime 可配置为 Langcli。
 - 新增 `docs/design/be/langcli-sandbox-harness.md`：启动参数、env、补丁清单、脚本来由、失败语义、验证矩阵。
+- 新增 OMA ↔ LangRouter 集成合同：身份映射、session/agent 关联 ID、模型目录 source of truth、模型费用与平台费用的拆分、usage/预算 API 的保留或弃用。
 - 如模型路由防御改变 `/v1/messages` 或 `/v1/chat/completions` 的拒绝语义，同步 `docs/design/be/messages-proxy.md`。
 - 如 runtime metadata 从 `claude_code_local` 改为 `langcli_local`，属于公开可观测字段变化，需要单独评估兼容性。
 
