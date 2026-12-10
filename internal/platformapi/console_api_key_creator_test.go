@@ -18,18 +18,8 @@ import (
 
 type apiKeyCreatorStore struct {
 	consoleAPIKeyScopeStore
-	accountErr   error
-	memberErr    error
-	accountCalls int
-	memberCalls  int
-}
-
-func (s *apiKeyCreatorStore) GetPlatformAdminAccount(_ context.Context, accountUUID string) (db.PlatformAdminAccount, error) {
-	s.accountCalls++
-	if accountUUID != "account" {
-		return db.PlatformAdminAccount{}, errors.New("账号范围不匹配")
-	}
-	return db.PlatformAdminAccount{Email: "actor@example.com"}, s.accountErr
+	memberErr   error
+	memberCalls int
 }
 
 func (s *apiKeyCreatorStore) GetActivePlatformUserByEmail(_ context.Context, organizationUUID, email string) (db.AdminUser, error) {
@@ -42,29 +32,27 @@ func (s *apiKeyCreatorStore) GetActivePlatformUserByEmail(_ context.Context, org
 
 func TestPlatformAPIKeyCreatorUsesExistingOrganizationMembership(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		accountErr error
-		memberErr  error
-		status     int
-		creator    string
+		name      string
+		memberErr error
+		status    int
+		creator   string
 	}{
-		{"账号查询失败", errors.New("数据库不可用"), nil, http.StatusInternalServerError, ""},
-		{"成员查询失败", nil, errors.New("数据库不可用"), http.StatusInternalServerError, ""},
-		{"无组织成员时不冒用管理员账号", nil, db.ErrNotFound, http.StatusOK, ""},
-		{"已有组织成员时保存成员身份", nil, nil, http.StatusOK, "member"},
+		{"成员查询失败", errors.New("数据库不可用"), http.StatusInternalServerError, ""},
+		{"无组织成员时不冒用管理员账号", db.ErrNotFound, http.StatusOK, ""},
+		{"已有组织成员时保存成员身份", nil, http.StatusOK, "member"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			request := consoleWorkspaceAPIKeyTestRequest("workspace_test")
 			request.Method = http.MethodPost
 			request.Body = io.NopCloser(strings.NewReader(`{"name":"platform key"}`))
 			principal := auth.Principal{
-				AccountUUID: "account", OrganizationUUID: "00000000-0000-4000-8000-000000000002",
+				AccountUUID: "account", AccountEmail: "actor@example.com", OrganizationUUID: "00000000-0000-4000-8000-000000000002",
 				CredentialType: auth.CredentialTypePlatformSession, OrganizationAccessSource: auth.OrganizationAccessPlatformAdmin,
 				WorkspaceAccess: auth.WorkspaceAccess{OrganizationRole: "admin", Role: "workspace_admin", Source: "platform_admin"},
 			}
 			store := &apiKeyCreatorStore{
 				consoleAPIKeyScopeStore: consoleAPIKeyScopeStore{workspaces: []ConsoleWorkspace{{UUID: "00000000-0000-4000-8000-000000000001", ExternalID: "workspace_test"}}},
-				accountErr:              tc.accountErr, memberErr: tc.memberErr,
+				memberErr:               tc.memberErr,
 			}
 			response := httptest.NewRecorder()
 			handleCreateConsoleWorkspaceAPIKey(store, testLogger()).ServeHTTP(response, request.WithContext(auth.WithPrincipal(request.Context(), principal)))
@@ -97,13 +85,13 @@ func TestPlatformAPIKeyCreatorLogsResolutionFailure(t *testing.T) {
 	request.Method = http.MethodPost
 	request.Body = io.NopCloser(strings.NewReader(`{"name":"platform key"}`))
 	principal := auth.Principal{
-		AccountUUID: "account", OrganizationUUID: organizationUUID,
+		AccountUUID: "account", AccountEmail: "actor@example.com", OrganizationUUID: organizationUUID,
 		CredentialType: auth.CredentialTypePlatformSession, OrganizationAccessSource: auth.OrganizationAccessPlatformAdmin,
 		WorkspaceAccess: auth.WorkspaceAccess{OrganizationRole: "admin", Role: "workspace_admin", Source: "platform_admin"},
 	}
 	store := &apiKeyCreatorStore{
 		consoleAPIKeyScopeStore: consoleAPIKeyScopeStore{workspaces: []ConsoleWorkspace{{UUID: workspaceUUID, ExternalID: "workspace_test"}}},
-		accountErr:              errors.New("账号数据库不可用"),
+		memberErr:               errors.New("成员数据库不可用"),
 	}
 	var logs bytes.Buffer
 	response := httptest.NewRecorder()
@@ -119,7 +107,7 @@ func TestPlatformAPIKeyCreatorLogsResolutionFailure(t *testing.T) {
 		t.Fatalf("解析日志 %q：%v", logs.String(), err)
 	}
 	if record["level"] != slog.LevelError.String() || record["msg"] != "failed to resolve api key creator" ||
-		record["error"] != "账号数据库不可用" || record["organization_id"] != organizationUUID ||
+		record["error"] != "成员数据库不可用" || record["organization_id"] != organizationUUID ||
 		record["workspace_id"] != workspaceUUID {
 		t.Fatalf("错误日志不完整：%+v", record)
 	}
@@ -133,8 +121,8 @@ func TestConsoleAPIKeyCreatorSkipsResolverOutsidePlatformAccess(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &apiKeyCreatorStore{}
 			creator, err := ResolveConsoleAPIKeyCreator(t.Context(), store, auth.Principal{AccountUUID: "account", UserUUID: tc.user, OrganizationUUID: "00000000-0000-4000-8000-000000000002"})
-			if err != nil || store.accountCalls != 0 || store.memberCalls != 0 {
-				t.Fatalf("不应解析账号或成员：账号=%d，成员=%d，错误=%v", store.accountCalls, store.memberCalls, err)
+			if err != nil || store.memberCalls != 0 {
+				t.Fatalf("不应解析成员：成员=%d，错误=%v", store.memberCalls, err)
 			}
 			if tc.want == "" && creator != nil || tc.want != "" && (creator == nil || *creator != tc.want) {
 				t.Fatalf("创建者错误：%v", creator)

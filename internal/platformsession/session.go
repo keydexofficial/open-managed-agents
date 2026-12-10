@@ -59,6 +59,7 @@ type Store interface {
 func (s Session) Principal() auth.Principal {
 	return auth.Principal{
 		CredentialType:            auth.CredentialTypePlatformSession,
+		AccountEmail:              s.VerifiedEmail,
 		OrganizationUUID:          s.OrganizationUUID,
 		WorkspaceUUID:             s.WorkspaceUUID,
 		WorkspaceExternalID:       s.WorkspaceExternalID,

@@ -16,7 +16,7 @@ func (s *Server) registerPlatformAccountRoutes(router chi.Router) {
 	platformapi.RegisterPlatformAccountRoutes(router, s.db, func(ctx context.Context, session platformsession.Session) (platformapi.PlatformAccess, error) {
 		access := platformadmin.Permissions(false)
 		if s.platformAuth.VerifiedLoginEnabled() && session.VerifiedLogin() {
-			_, err := service.Authorize(ctx, session.UserUUID)
+			_, err := service.Authorize(ctx, session.UserUUID, session.VerifiedEmail)
 			if err != nil && !errors.Is(err, platformadmin.ErrDenied) {
 				return platformapi.PlatformAccess{}, err
 			}
@@ -27,8 +27,6 @@ func (s *Server) registerPlatformAccountRoutes(router chi.Router) {
 }
 
 func (s *Server) registerPlatformAdminRoutes(router chi.Router) {
-	service := platformadmin.New(s.db, s.logger.With("component", "platform_admin"))
-	service.ConfigureDelivery(s.invitationJobs)
 	loader := func(r *http.Request) (platformsession.Session, error) {
 		session, err := s.loadPlatformSession(r)
 		if err != nil {
@@ -40,7 +38,7 @@ func (s *Server) registerPlatformAdminRoutes(router chi.Router) {
 		return session, nil
 	}
 	oauthProviders := platformadmin.NewOAuthProviderService(s.db, s.vaultSecrets, s.logger.With("component", "platform_oauth_providers")).WithEnvironment(s.cfg.Env)
-	router.Mount("/api/platform-admin", platformadmin.NewHandler(service, loader, s.platformAuth.VerifiedLoginEnabled()).
+	router.Mount("/api/platform-admin", platformadmin.NewHandler(s.platformAccess, loader, s.platformAuth.VerifiedLoginEnabled()).
 		WithOAuthProviders(oauthProviders).
 		Routes(s.skills.AdminRoutes()))
 }

@@ -3,10 +3,8 @@ import { FileDetailsPage } from '../features/dashboard/FileDetailsPage';
 import { SystemSkillsPage } from '../features/platform-admin/skills/SystemSkillsPage';
 import { createRootRoute, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router';
 import { PlatformAdminLayout } from '../features/platform-admin/PlatformAdminLayout';
-import { SuperAdministratorsPage } from '../features/platform-admin/SuperAdministratorsPage';
 import { OrganizationsPage } from '../features/platform-admin/OrganizationsPage';
 import { OrganizationDetailPage } from '../features/platform-admin/OrganizationDetailPage';
-import { organizationSection, type OrganizationSection } from '../features/platform-admin/organizationNavigation';
 import { ConsoleLayout } from './layout/ConsoleLayout';
 import { ProtectedConsoleLayout } from './layout/ProtectedConsoleLayout';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
@@ -46,11 +44,6 @@ const platformOrganizationsRoute = createRoute({
   path: '/',
   component: OrganizationsPage,
 });
-const platformAdministratorsRoute = createRoute({
-  getParentRoute: () => platformAdminRoute,
-  path: 'administrators',
-  component: SuperAdministratorsPage,
-});
 const platformSkillsRoute = createRoute({
   getParentRoute: () => platformAdminRoute,
   path: 'skills',
@@ -67,9 +60,6 @@ const platformOAuthRoute = createRoute({
 const platformOrganizationDetailRoute = createRoute({
   getParentRoute: () => platformAdminRoute,
   path: 'organizations/$organizationUuid',
-  validateSearch: (search: Record<string, unknown>): { view?: OrganizationSection } => ({
-    view: organizationSection(search.view),
-  }),
   component: OrganizationDetailPage,
 });
 const loginRoute = createRoute({
@@ -601,7 +591,6 @@ const routeTree = rootRoute.addChildren([
   platformAdminRoute.addChildren([
     platformOrganizationsRoute,
     platformOrganizationDetailRoute,
-    platformAdministratorsRoute,
     platformSkillsRoute,
     platformOAuthRoute,
   ]),

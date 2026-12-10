@@ -1,6 +1,18 @@
 # 超级管理员与全局组织管理后台
 
-状态：2026-10-28。目标组织进入功能已接通请求级授权、前端路径与已有运行身份链，验收范围见 §11。审计独立保存在 `codex/platform-admin-audit`；当前版本不提供审计与操作原因表单。外部 SMTP 收件验收按用户要求跳过。
+状态：2026-12-10 收缩。与 LangRouter 合并运营后，组织、成员、邀请和 API Key 管理由 LangRouter dashboard 负责；OMA `/platform-admin` 只保留只读组织目录、进入组织、System Skills 与 OAuth Provider 管理。平台超管授权改为读取 LangRouter `ADMIN_EMAILS` 配置镜像，`platform_admins` 表与 `cmd/platform-admin` CLI 删除。下文 §3、§5、§6、§8、§12 中与组织写入、成员/邀请管理、平台管理员授权 UI/CLI 相关的描述由本节及 §0 取代。
+
+## 0. 2026-12-10 收缩后的当前范围
+
+- 保留 API：`GET /api/platform-admin/bootstrap`、`GET /api/platform-admin/organizations`、`GET /api/platform-admin/organizations/{organizationUuid}`、`/skills/*`、`/oauth-providers*`。
+- 删除 API：`/accounts`、`/administrators*`、`POST/PATCH /organizations*`、`/organizations/{uuid}/members*`、`/workspaces`、`/administrators*`、`/invitations*`。
+- 保留页面：`/platform-admin`（只读组织列表）、`/platform-admin/organizations/{uuid}`（只读概览 + 进入组织）、`/platform-admin/skills`、`/platform-admin/oauth`。
+- 删除页面：`/platform-admin/administrators`、创建组织、编辑资料、成员、工作区目录、成员邀请。
+- 平台授权：`external_integration.admin_emails`；为空时回退环境变量 `ADMIN_EMAILS`。会话仍要求 `VerifiedLogin()`（邮箱验证码），LangRouter SSO 会话暂不直接放行。
+- `platform_admins` 表通过 `00168_drop_platform_admins.sql` 删除。部署顺序必须是先配置 allowlist，再执行迁移。
+- 组织内成员、邀请、组织资料、API Key 的写操作统一由 LangRouter dashboard 承担；OMA 不再提供写入口。
+- `platform:organizations:write`、`platform:organization-admins:manage`、`platform:administrators:manage` 权限字符串不再返回；保留 `platform:access`、`platform:organizations:read`、`platform:skills:manage`。
+
 
 设计起点为 [PR #350](https://github.com/superduck-ai/open-managed-agents/pull/350)。该 PR 及其依赖已合并；实现最初基于主线 `e914f566`，后续已合并主线提交 `1c97f77b` 和 `ddd38a4c`，直接复用主线 User/Admin 两种组织角色和现有组织加入流程。
 
@@ -11,7 +23,7 @@
 一期包含：
 
 - 全部组织的分页列表、名称/UUID 搜索、详情及成员/工作区数量。
-- 创建组织，同时指定一名或多名已注册账号作为组织管理员。
+- ~~创建组织，同时指定一名或多名已注册账号作为组织管理员。~~（2026-12-10 删除；组织创建由 LangRouter dashboard 负责）
 - 编辑组织名称及白名单基础资料；查看组织成员和工作区目录。
 - 添加组织管理员、提升已有成员为管理员、修改成员角色、直接指定已注册账号加入，以及管理历史邀请。
 - 超级管理员的初始授予、后台授权管理、撤销和应急恢复。
@@ -78,7 +90,7 @@
 
 ## 3. 权限模型
 
-超级管理员是独立授权关系 `platform_admins`，一个账号可以同时是超级管理员和真实组织成员。权限来源由服务器逐请求确定，普通成员身份与平台来源不能混用。
+超级管理员由平台配置 allowlist（`external_integration.admin_emails`/`ADMIN_EMAILS`）确定，一个账号可以同时是超级管理员和真实组织成员。权限来源由服务器逐请求确定，普通成员身份与平台来源不能混用。2026-12-10 收缩后不再使用 `platform_admins` 授权表。
 
 | 请求与操作 | 普通账号 | 可信超级管理员 |
 | --- | --- | --- |
@@ -90,7 +102,7 @@
 | API Key、OAuth、Worker 带目标头 | 原凭据权限 | 原凭据权限，不能借账号平台授权提权 |
 | 修改最后一名真实组织 Admin | 拒绝 | 拒绝，平台访问不计入真实成员人数 |
 
-平台权限以 `platform:access`、`platform:organizations:read`、`platform:organizations:write`、`platform:organization-admins:manage`、`platform:administrators:manage` 表达。一期统一由超级管理员角色拥有这些权限，不引入可编辑 RBAC 引擎。
+平台权限以 `platform:access`、`platform:organizations:read`、`platform:skills:manage` 表达（2026-12-10 收缩后不再返回组织写入与平台管理员授权权限）。平台授权来源为 `external_integration.admin_emails`/`ADMIN_EMAILS`，不引入可编辑 RBAC 引擎。
 
 `GET /api/bootstrap` 增加独立的 `platform_access` 字段，包含 `role` 和 `permissions`；普通账号为 `role: null`、空权限数组。它用于显示账号菜单里的“平台管理”，不把平台权限字符串混入组织权限。当前组织的 `account.permissions` 与 `current_user_access` 由有效 WorkspaceAccess 产生。
 
@@ -132,7 +144,7 @@ Console 目标头分支复用同一实时只读平台授权查询，要求可信
 
 ## 5. 超级管理员初始化与身份生命周期
 
-首位超级管理员和应急恢复继续通过受控部署端 CLI 管理；已有超级管理员可在独立的“超级管理员”后台菜单中查看有效授权、搜索注册账号并添加授权或确认撤销。不在组织设置或普通角色下拉框提供平台授权入口。命令入口位于 `cmd/platform-admin`：`platform-admin grant --account-uuid ... --operator ...`、`revoke`、`list`；授权变更必须提供运维操作者；不收集操作原因。
+2026-12-10 收缩后，超级管理员由 `external_integration.admin_emails` 或环境变量 `ADMIN_EMAILS` 配置；不再提供“超级管理员”后台菜单、`/administrators` HTTP 接口或 `cmd/platform-admin` CLI。新增/撤销管理员通过更新部署配置并重启服务完成；配置变更前必须先保证至少一个有效管理员邮箱。平台授权仍按邮箱匹配会话的 `VerifiedEmail`，不再写入 `platform_admins` 表。
 
 1. 首位管理员先完成真实登录，部署运维核对账号 UUID 和邮箱，再显式授予。
 2. CLI 与后台调用同一授权服务和 Yourbatis 事务。CLI 提供运维操作者标识；后台操作者 UUID 仅取自认证会话，不接受客户端指定。后台写入在平台管理锁内再次核验操作者的当前登录身份及授权；不要求直接修改 SQL。
@@ -146,6 +158,8 @@ Console 目标头分支复用同一实时只读平台授权查询，要求可信
 平台授权绑定 UUID，邮箱只用于展示、查询和已验证身份匹配，不作为角色授权主键。组织切换、邀请接受、角色变更均不得更新平台授权的账号 UUID。未来若引入独立 accounts 表，须迁移同一身份映射并保持对外账号 UUID 稳定。
 
 ## 6. 全局组织管理流程
+
+> 2026-12-10 收缩后，本节描述的组织创建、资料编辑、管理员设置和邀请写入流程全部删除；平台超管只保留组织列表与详情只读查询。组织与成员变更由 LangRouter dashboard 执行。以下内容仅保留为历史设计记录。
 
 ### 创建组织
 
@@ -198,6 +212,8 @@ Console 成员写入由资源层根据已验证 Principal 提供校验回调，�
 全局“超级管理员”和“系统技能”导航仅在全局后台页面显示。进入组织详情后隐藏这些入口，保留“返回组织列表”与当前组织的基础资料、成员、工作区和邀请导航；返回全局列表后恢复入口。
 
 后台与现有 Console 共享登录、主题和基础组件，采用独立布局，不挂在组织设置下面。账号菜单根据 `platform_access` 显示“超管后台”；后台侧栏顶部使用静态“超管后台”标题，底部保留“返回工作台”。顶栏和侧栏共用 Console 的 Slate 2 表面、52px 顶栏与 24px 可见高度品牌，内容采用独立圆角面板。侧栏在 1040px 以内自动收起，手机端使用抽屉。采用与 Console 相同的 Sidebar 组件、主题令牌和内容间距；左侧菜单提供全局组织管理；进入组织后增加基础资料、组织成员、工作区和成员邀请菜单，只高亮当前页面。窄屏使用顶部菜单按钮展开侧栏，选择菜单后关闭。
+
+2026-12-10 收缩后页面表变为：`/platform-admin/organizations` 只读列表；`/platform-admin/organizations/$organizationUuid` 只读概览与“进入组织”；`/platform-admin/skills`；`/platform-admin/oauth`。`/platform-admin/administrators`、`/organizations/new`、资料编辑、成员、工作区和邀请界面删除。
 
 | 页面                                              | 主要内容                                                                     |
 | ------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -253,7 +269,7 @@ flowchart TD
 
 ## 8. API 草案
 
-全局 API 独立挂载在 `/api/platform-admin`，不复用已有 `/v1/organizations` 的组织内 Admin API。下表路径均相对此前缀，除 bootstrap 同样要求超级管理员外，没有公开的目录接口。
+全局 API 独立挂载在 `/api/platform-admin`，不复用已有 `/v1/organizations` 的组织内 Admin API。下表为 2026-10-28 的原始草案；2026-12-10 收缩后仅保留 `GET /bootstrap`、`GET /organizations`、`GET /organizations/{organizationUuid}`、`/skills/*` 与 `/oauth-providers*`，其余组织写入、成员、邀请和管理员授权路径均已删除。
 
 | 方法与路径                                                                   | 语义                                                  |
 | ---------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -289,7 +305,7 @@ flowchart TD
 
 | 数据              | 设计                                                                                                     |
 | ----------------- | -------------------------------------------------------------------------------------------------------- |
-| `platform_admins` | `uuid`、`account_uuid` 唯一、授予时间/操作者、撤销时间/操作者；重新授予复用授权行                        |
+| `platform_admins` | 已由 `00168_drop_platform_admins.sql` 删除；授权改为部署配置 allowlist                                  |
 | 组织创建幂等信息  | `organizations` 的创建账号 UUID + 幂等键唯一、原始请求摘要；长期保留，与业务创建同事务，不单独存首次响应 |
 | `organizations`   | 增加管理版本用于资料与成员管理并发控制；不为一期增加未落地的停用状态                                     |
 | 邀请创建来源      | 兼容原组织邀请者，补充平台操作者 UUID；使用已有邀请表和邮件投递机制                                      |
@@ -381,7 +397,11 @@ flowchart TD
 
 整合最新前端设计系统时，账号区保留真实账号姓名和当前组织名，邮箱保留在下拉菜单；平台进入时使用目标组织名且不展示平台标识，真实成员角色与目录不变。管理入口依据服务器当前组织有效权限，不因缺少目标 membership 被隐藏。平台页面继续复用 shared/ui 与语义令牌，弹窗退出、提交保护、焦点恢复及短屏布局按 `fe/design-system.md` 的共享合同验收。
 
-## 12. 超管与组织共用成员列表（2026-11-02）
+## 12. 超管与组织共用成员列表（2026-11-02；2026-12-10 已删除）
+
+> 2026-12-10 收缩后，平台超管不再提供成员列表或成员写入；本节仅保留历史设计记录。成员管理统一由 LangRouter dashboard 负责。
+
+
 
 ### 当前决定
 

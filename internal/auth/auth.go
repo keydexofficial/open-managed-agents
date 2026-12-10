@@ -32,6 +32,7 @@ const (
 type Principal struct {
 	AccountUUID               string
 	AccountExternalID         string
+	AccountEmail              string
 	OrganizationAccessSource  OrganizationAccessSource
 	WorkspaceAccess           WorkspaceAccess
 	CredentialType            string

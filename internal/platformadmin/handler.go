@@ -4,9 +4,6 @@ import (
 	"context"
 	"encoding/json/v2"
 	"net/http"
-	"strings"
-	"sync"
-	"time"
 	"uuid"
 
 	"github.com/go-chi/chi/v5"
@@ -22,10 +19,8 @@ type Handler struct {
 	service        *Service
 	oauthProviders *OAuthProviderService
 	load           SessionLoader
-	verify         func(context.Context, string) (db.PlatformAdminAccount, error)
+	verify         func(context.Context, string, string) (db.PlatformAdminAccount, error)
 	enabled        bool
-	mu             sync.Mutex
-	lookups        map[string]time.Time
 }
 
 type accountContextKey struct{}
@@ -41,7 +36,7 @@ type bootstrap struct {
 }
 
 func NewHandler(service *Service, load SessionLoader, enabled bool) *Handler {
-	return &Handler{service: service, load: load, verify: service.Authorize, enabled: enabled, lookups: make(map[string]time.Time)}
+	return &Handler{service: service, load: load, verify: service.Authorize, enabled: enabled}
 }
 
 func (h *Handler) WithOAuthProviders(service *OAuthProviderService) *Handler {
@@ -59,12 +54,7 @@ func (h *Handler) Routes(systemSkills ...http.Handler) http.Handler {
 		r.Mount("/skills", systemSkills[0])
 	}
 	r.Get("/bootstrap", h.bootstrap)
-	r.Get("/accounts", h.accounts)
-	r.Get("/administrators", h.administrators)
-	r.Post("/administrators", h.addPlatformAdministrator)
-	r.Delete("/administrators/{accountUuid}", h.removePlatformAdministrator)
 	r.Get("/organizations", h.organizations)
-	r.Post("/organizations", h.createOrganization)
 	r.Get("/oauth-providers", h.listOAuthProviders)
 	r.Post("/oauth-providers", h.createOAuthProvider)
 	r.Patch("/oauth-providers/{providerId}", h.updateOAuthProvider)
@@ -72,18 +62,6 @@ func (h *Handler) Routes(systemSkills ...http.Handler) http.Handler {
 	r.Route("/organizations/{organizationUuid}", func(r chi.Router) {
 		r.Use(h.organizationScope)
 		r.Get("/", h.organization)
-		r.Patch("/", h.updateOrganization)
-		r.With(h.requireOrganization).Get("/members", h.members)
-		r.With(h.requireOrganization).Get("/workspaces", h.workspaces)
-		r.Post("/administrators", h.grantAdministrator)
-		r.Patch("/administrators/{memberUuid}", h.demoteAdministrator)
-		r.Post("/members", h.addMember)
-		r.Patch("/members/{memberUuid}", h.updateMember)
-		r.Delete("/members/{memberUuid}", h.removeMember)
-		r.With(h.requireOrganization).Get("/invitations", h.invites)
-		r.Post("/invitations", h.createInvite)
-		r.Post("/invitations/{invitationUuid}/resend", h.changeInvite(true))
-		r.Post("/invitations/{invitationUuid}/revoke", h.changeInvite(false))
 	})
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) { h.fail(w, r, ErrNotFound) })
 	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) { h.fail(w, r, invalid("不支持的请求方法")) })
@@ -106,7 +84,7 @@ func (h *Handler) authorize(next http.Handler) http.Handler {
 			h.fail(w, r, ErrVerifiedLogin)
 			return
 		}
-		account, err := h.verify(r.Context(), session.UserUUID)
+		account, err := h.verify(r.Context(), session.UserUUID, session.VerifiedEmail)
 		if err != nil {
 			h.fail(w, r, err)
 			return
@@ -130,16 +108,6 @@ func (h *Handler) organizationScope(next http.Handler) http.Handler {
 			return
 		}
 
-		next.ServeHTTP(w, r)
-	})
-}
-
-func (h *Handler) requireOrganization(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := h.service.db.CheckPlatformAdminOrganization(r.Context(), chi.URLParam(r, "organizationUuid")); err != nil {
-			h.fail(w, r, err)
-			return
-		}
 		next.ServeHTTP(w, r)
 	})
 }
@@ -268,70 +236,4 @@ func (h *Handler) deleteOAuthProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (h *Handler) writeChange(w http.ResponseWriter, r *http.Request, result Organization, err error) {
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	respond(w, http.StatusOK, result)
-}
-
-func (h *Handler) createOrganization(w http.ResponseWriter, r *http.Request) {
-	input, err := decodeRequest[CreateOrganization](w, r)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	input.Name, input.Reason = strings.TrimSpace(input.Name), strings.TrimSpace(input.Reason)
-	result, replayed, err := h.service.CreateOrganization(r.Context(), actorFromRequest(r), input, strings.TrimSpace(r.Header.Get("Idempotency-Key")))
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	status := http.StatusCreated
-	if replayed {
-		status = http.StatusOK
-	}
-	respond(w, status, result)
-}
-
-func (h *Handler) updateOrganization(w http.ResponseWriter, r *http.Request) {
-	input, err := decodeRequest[OrganizationPatch](w, r)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	for _, field := range []*string{input.Name, input.Website, input.Industry} {
-		if field != nil {
-			*field = strings.TrimSpace(*field)
-		}
-	}
-	result, err := h.service.UpdateOrganization(r.Context(), actorFromRequest(r), chi.URLParam(r, "organizationUuid"), input)
-	h.writeChange(w, r, result, err)
-}
-
-func (h *Handler) grantAdministrator(w http.ResponseWriter, r *http.Request) {
-	input, err := decodeRequest[AdministratorChange](w, r)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	result, err := h.service.GrantAdministrator(r.Context(), actorFromRequest(r), chi.URLParam(r, "organizationUuid"), input)
-	h.writeChange(w, r, result, err)
-}
-
-func (h *Handler) demoteAdministrator(w http.ResponseWriter, r *http.Request) {
-	input, err := decodeRequest[AdministratorChange](w, r)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	if _, err := uuid.Parse(chi.URLParam(r, "memberUuid")); err != nil {
-		h.fail(w, r, invalid("成员 UUID 无效"))
-		return
-	}
-	result, err := h.service.DemoteAdministrator(r.Context(), actorFromRequest(r), chi.URLParam(r, "organizationUuid"), chi.URLParam(r, "memberUuid"), input)
-	h.writeChange(w, r, result, err)
 }

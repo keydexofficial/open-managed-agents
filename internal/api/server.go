@@ -68,7 +68,6 @@ import (
 
 type Server struct {
 	platformAccess       *platformadmin.Service
-	invitationJobs       *river.Client[*sql.Tx]
 	workspaceAccess      *workspaceaccess.Service
 	cfg                  config.Config
 	db                   *db.DB
@@ -218,9 +217,8 @@ func NewServer(deps ServerDeps) *Server {
 	}
 	envOAuthProviders := platformoauth.NewResolver(deps.DB, deps.VaultSecrets, componentLogger("env_oauth_providers"))
 	s := &Server{
-		platformAccess:       platformadmin.New(deps.DB, componentLogger("platform_access")),
+		platformAccess:       platformadmin.New(deps.DB, deps.Config.ExternalIntegration.AdminEmails, componentLogger("platform_access")),
 		envOAuthProviders:    envOAuthProviders,
-		invitationJobs:       deps.InvitationJobs,
 		workspaceAccess:      workspaceaccess.New(deps.DB),
 		cfg:                  deps.Config,
 		db:                   deps.DB,

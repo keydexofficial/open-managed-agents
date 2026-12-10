@@ -31,7 +31,7 @@ DELETE 对普通上传记录执行软删除；对存在覆盖的预置记录恢�
 
 统一使用 `SystemSkill` / `SystemSkillVersion` 模型与 `builtin_skills`、`builtin_skill_versions` 表及默认对象存储。`00117_skills_management.sql` 清理不需要的 `revision` 列与 `system_skill_events` 审计表，最终只保留 `listed`、`icon_key`、`bundled`、`bundled_version` 与版本的 `state`、`skill_uuid`。旧版本保留为已发布。
 
-所有路由挂在现有 `/api/platform-admin` 认证与 CSRF 中间件之下，拒绝 API Key/Bearer，要求真实验证登录及现存超级管理员授权。`skills.AdminRoutes` 必须挂在此授权父路由下；子路由仅检查平台会话身份，不重复查询管理员授权，不可作为独立授权入口。技能资源层复用 WithPlatformAdminTx，在同一事务通过 LockGrant 读取并锁定授权、作出授权判断后调用事务内 Skill 持久化方法；DB 层只负责数据读写。写事务锁定并复核管理员授权，避免请求检查后撤权仍可提交。新增 `platform:skills:manage` 权限描述不改变目前所有超管拥有完整管理权限的边界。
+所有路由挂在现有 `/api/platform-admin` 认证与 CSRF 中间件之下，拒绝 API Key/Bearer，要求真实验证登录及平台管理员 allowlist（`external_integration.admin_emails`/`ADMIN_EMAILS`）授权。`skills.AdminRoutes` 必须挂在此授权父路由下；子路由仅检查平台会话身份，不重复查询管理员授权，不可作为独立授权入口。技能资源层复用 `WithPlatformAdminTx` 执行事务内 Skill 持久化；2026-12-10 起不再在事务内调用 `LockGrant`，授权由父路由中间件逐请求判定，配置变更需重启生效。新增 `platform:skills:manage` 权限描述不改变目前所有超管拥有完整管理权限的边界。
 
 ## 接口
 

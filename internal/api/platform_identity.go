@@ -116,7 +116,7 @@ func verifiedInvitationEmail(r *http.Request) (string, bool) {
 }
 
 func (s *Server) resolvePlatformAdministrator(r *http.Request, session platformsession.Session, organizationUUID, targetWorkspace string) (auth.Principal, bool, *httpapi.Error) {
-	_, err := s.platformAccess.Authorize(r.Context(), session.UserUUID)
+	account, err := s.platformAccess.Authorize(r.Context(), session.UserUUID, session.VerifiedEmail)
 	if errors.Is(err, platformadmin.ErrDenied) {
 		return auth.Principal{}, false, nil
 	}
@@ -146,6 +146,7 @@ func (s *Server) resolvePlatformAdministrator(r *http.Request, session platforms
 	principal := session.Principal()
 	principal.AccountUUID = session.UserUUID
 	principal.AccountExternalID = session.UserExternalID
+	principal.AccountEmail = account.Email
 	principal.UserUUID = ""
 	principal.UserExternalID = ""
 	principal.OrganizationUUID = organizationUUID

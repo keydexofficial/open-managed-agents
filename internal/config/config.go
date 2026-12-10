@@ -168,6 +168,9 @@ func validate(cfg Config) error {
 	if err := validateEnvironmentManagerArtifact(cfg.EnvironmentRunner.ManagerArtifact); err != nil {
 		return err
 	}
+	if err := validatePlatformAdminEmails(cfg.ExternalIntegration.AdminEmails); err != nil {
+		return err
+	}
 	if err := validateExternalIntegration(cfg.Env, cfg.ExternalIntegration); err != nil {
 		return err
 	}
@@ -178,6 +181,23 @@ func normalizeExternalIntegration(cfg *ExternalIntegrationConfig) {
 	if cfg == nil {
 		return
 	}
+	if len(cfg.AdminEmails) == 0 {
+		cfg.AdminEmails = splitAdminEmails(os.Getenv("ADMIN_EMAILS"))
+	}
+	seen := make(map[string]struct{}, len(cfg.AdminEmails))
+	normalized := make([]string, 0, len(cfg.AdminEmails))
+	for _, email := range cfg.AdminEmails {
+		email = strings.ToLower(strings.TrimSpace(email))
+		if email == "" {
+			continue
+		}
+		if _, ok := seen[email]; ok {
+			continue
+		}
+		seen[email] = struct{}{}
+		normalized = append(normalized, email)
+	}
+	cfg.AdminEmails = normalized
 	cfg.Issuer = strings.TrimSpace(cfg.Issuer)
 	cfg.APIBaseURL = strings.TrimRight(strings.TrimSpace(cfg.APIBaseURL), "/")
 	cfg.GatewayBaseURL = strings.TrimRight(strings.TrimSpace(cfg.GatewayBaseURL), "/")
@@ -198,6 +218,23 @@ func normalizeExternalIntegration(cfg *ExternalIntegrationConfig) {
 	if len(cfg.SessionCookieNames) == 0 {
 		cfg.SessionCookieNames = []string{"better-auth.session_token", "__Secure-better-auth.session_token"}
 	}
+}
+
+func splitAdminEmails(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	return strings.Split(raw, ",")
+}
+
+func validatePlatformAdminEmails(emails []string) error {
+	for _, email := range emails {
+		address, err := mail.ParseAddress(email)
+		if err != nil || address.Address != email {
+			return fmt.Errorf("external_integration.admin_emails contains invalid email %q", email)
+		}
+	}
+	return nil
 }
 
 func validateExternalIntegration(environment string, cfg ExternalIntegrationConfig) error {

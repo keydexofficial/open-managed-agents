@@ -1,8 +1,7 @@
 import { useI18n } from '../../shared/i18n';
-import { useRef, useState } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CreateOrganizationDialog } from './CreateOrganizationDialog';
+import { useState } from 'react';
+import { Link } from '@tanstack/react-router';
+import { useQuery } from '@tanstack/react-query';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 import { Button } from '../../shared/ui/button';
 import { Input } from '../../shared/ui/input';
@@ -41,11 +40,6 @@ export function OrganizationsPage() {
   ];
 
   const { client } = usePlatformAdmin();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const createButton = useRef<HTMLButtonElement | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [created, setCreated] = useState<Organization | null>(null);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('');
   const [cursors, setCursors] = useState(['']);
@@ -60,47 +54,12 @@ export function OrganizationsPage() {
   const table = useReactTable({ data: query.data?.data ?? [], columns, getCoreRowModel: getCoreRowModel() });
   return (
     <section className="space-y-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-semibold">{msg('platformAdmin.organizations', 'Organizations')}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {msg(
-              'platformAdmin.manageAllOrganizationsAndTheirAdministrators',
-              'Manage all organizations and their administrators.',
-            )}
-          </p>
-        </div>
-        <Button ref={createButton} className="shrink-0" onClick={() => setCreating(true)}>
-          {msg('platformAdmin.createOrganization', 'Create organization')}
-        </Button>
-      </header>
-      {created && (
-        <p role="status">
-          {msg('platformAdmin.createdOrganizationNameUUIDUuid', 'Created organization “{name}”. UUID: {uuid}', {
-            name: created.name,
-            uuid: created.uuid,
-          })}
+      <header className="min-w-0">
+        <h1 className="text-2xl font-semibold">{msg('platformAdmin.organizations', 'Organizations')}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {msg('platformAdmin.readOnlyOrganizations', 'Browse organizations, then open one to enter its console.')}
         </p>
-      )}
-      {creating && (
-        <CreateOrganizationDialog
-          finalFocus={createButton}
-          open
-          onClose={() => setCreating(false)}
-          onCreated={(organization) => {
-            setCreating(false);
-            setCreated(organization);
-            setFilter('');
-            setSearch('');
-            setCursors(['']);
-            void queryClient.invalidateQueries({ queryKey: ['platform-admin', 'organizations'] });
-            void navigate({
-              to: '/platform-admin/organizations/$organizationUuid',
-              params: { organizationUuid: organization.uuid },
-            });
-          }}
-        />
-      )}
+      </header>
       <form
         className="flex max-w-lg gap-2"
         onSubmit={(event) => {

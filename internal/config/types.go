@@ -16,6 +16,7 @@ type ChannelsConfig struct {
 }
 
 type ExternalIntegrationConfig struct {
+	AdminEmails         []string      `yaml:"admin_emails"`
 	SessionCookieNames  []string      `yaml:"session_cookie_names"`
 	Issuer              string        `yaml:"issuer"`
 	APIBaseURL          string        `yaml:"api_base_url"`

@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 	"uuid"
 
@@ -15,19 +14,6 @@ import (
 type page[T any] struct {
 	Data       []T    `json:"data"`
 	NextCursor string `json:"next_cursor"`
-}
-type Member struct {
-	UUID  string `json:"uuid"`
-	Email string `json:"email"`
-	Name  string `json:"name"`
-	Role  string `json:"role"`
-}
-type Workspace struct {
-	UUID      string `json:"uuid"`
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	IsDefault bool   `json:"is_default"`
-	Archived  bool   `json:"archived"`
 }
 
 func readPage(r *http.Request) (db.PlatformAdminPageQuery, error) {
@@ -64,42 +50,6 @@ func writePage[T, U any](w http.ResponseWriter, rows []T, limit int, convert fun
 	respond(w, http.StatusOK, out)
 }
 
-func (h *Handler) accounts(w http.ResponseWriter, r *http.Request) {
-	query, err := readPage(r)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	if utf8.RuneCountInString(query.Query) < 2 {
-		h.fail(w, r, invalid("请输入至少两个字符搜索账号"))
-		return
-	}
-	actor := actorFromRequest(r)
-	h.mu.Lock()
-	now := time.Now()
-	last := h.lookups[actor.AccountUUID]
-	for account, stamp := range h.lookups {
-		if now.Sub(stamp) > time.Minute {
-			delete(h.lookups, account)
-		}
-	}
-	allowed := now.Sub(last) >= 250*time.Millisecond
-	if allowed {
-		h.lookups[actor.AccountUUID] = now
-	}
-	h.mu.Unlock()
-	if !allowed {
-		h.fail(w, r, ErrRateLimited)
-		return
-	}
-	rows, err := h.service.db.ListPlatformAdminAccounts(r.Context(), query)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	writePage(w, rows, query.Limit, func(a db.PlatformAdminAccount) Account { return Account{a.UUID, a.Name, a.Email} }, func(a db.PlatformAdminAccount) string { return a.UUID })
-}
-
 func (h *Handler) organizations(w http.ResponseWriter, r *http.Request) {
 	query, err := readPage(r)
 	if err != nil {
@@ -121,39 +71,4 @@ func (h *Handler) organization(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	respond(w, http.StatusOK, organizationDTO(row))
-}
-
-func (h *Handler) members(w http.ResponseWriter, r *http.Request) {
-	query, err := readPage(r)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	query.Role = r.URL.Query().Get("role")
-	if query.Role != "" && query.Role != "user" && query.Role != "admin" {
-		h.fail(w, r, invalid("请选择 User 或 Admin 组织角色"))
-		return
-	}
-	rows, err := h.service.db.ListPlatformAdminMembers(r.Context(), query)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	writePage(w, rows, query.Limit, func(a db.PlatformAdminMember) Member { return Member{a.UUID, a.Email, a.Name, a.Role} }, func(a db.PlatformAdminMember) string { return a.UUID })
-}
-
-func (h *Handler) workspaces(w http.ResponseWriter, r *http.Request) {
-	query, err := readPage(r)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	rows, err := h.service.db.ListPlatformAdminWorkspaces(r.Context(), query)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	writePage(w, rows, query.Limit, func(a db.PlatformAdminWorkspace) Workspace {
-		return Workspace{a.UUID, a.ExternalID, a.Name, a.IsDefault, a.Archived}
-	}, func(a db.PlatformAdminWorkspace) string { return a.UUID })
 }

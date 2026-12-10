@@ -11,6 +11,10 @@ import (
 	"github.com/superduck-ai/open-managed-agents/internal/platformsession"
 )
 
+func testService() *Service {
+	return New(nil, []string{"admin@example.com"}, nil)
+}
+
 func TestAdministrationAuthorization(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
@@ -39,10 +43,10 @@ func TestAdministrationAuthorization(t *testing.T) {
 			if tc.unverified {
 				session.AuthenticationMethod = ""
 			}
-			h := NewHandler(New(nil, nil), func(*http.Request) (platformsession.Session, error) { return session, tc.loadErr }, !tc.disabled)
-			h.verify = func(_ context.Context, account string) (db.PlatformAdminAccount, error) {
-				if account != session.UserUUID {
-					t.Fatalf("授权使用的账号 = %q", account)
+			h := NewHandler(testService(), func(*http.Request) (platformsession.Session, error) { return session, tc.loadErr }, !tc.disabled)
+			h.verify = func(_ context.Context, account, email string) (db.PlatformAdminAccount, error) {
+				if account != session.UserUUID || email != session.VerifiedEmail {
+					t.Fatalf("授权使用的账号 = %q / %q", account, email)
 				}
 				return db.PlatformAdminAccount{UUID: account}, tc.verifyErr
 			}
@@ -75,13 +79,13 @@ func TestAdministrationAuthorization(t *testing.T) {
 	}
 }
 
-func TestAdministrationRevocationIsCheckedOnEveryRequest(t *testing.T) {
-	h := NewHandler(New(nil, nil), func(*http.Request) (platformsession.Session, error) {
+func TestAdministrationAuthorizationIsCheckedOnEveryRequest(t *testing.T) {
+	h := NewHandler(testService(), func(*http.Request) (platformsession.Session, error) {
 		return platformsession.Session{UserUUID: "stable-account", VerifiedEmail: "admin@example.com", AuthenticationMethod: "email_code_v1"}, nil
 	}, true)
-	granted := true
-	h.verify = func(context.Context, string) (db.PlatformAdminAccount, error) {
-		if !granted {
+	allowed := true
+	h.verify = func(context.Context, string, string) (db.PlatformAdminAccount, error) {
+		if !allowed {
 			return db.PlatformAdminAccount{}, ErrDenied
 		}
 		return db.PlatformAdminAccount{UUID: "stable-account"}, nil
@@ -95,15 +99,15 @@ func TestAdministrationRevocationIsCheckedOnEveryRequest(t *testing.T) {
 		if w.Code != want {
 			t.Fatalf("状态 = %d，预期 %d：%s", w.Code, want, w.Body.String())
 		}
-		granted = false
+		allowed = false
 	}
 }
 
 func TestAdministrationAuditIsNotAvailable(t *testing.T) {
-	h := NewHandler(New(nil, nil), func(*http.Request) (platformsession.Session, error) {
+	h := NewHandler(testService(), func(*http.Request) (platformsession.Session, error) {
 		return platformsession.Session{UserUUID: "stable-account", VerifiedEmail: "admin@example.com", AuthenticationMethod: "email_code_v1"}, nil
 	}, true)
-	h.verify = func(context.Context, string) (db.PlatformAdminAccount, error) {
+	h.verify = func(context.Context, string, string) (db.PlatformAdminAccount, error) {
 		return db.PlatformAdminAccount{UUID: "stable-account"}, nil
 	}
 	w := httptest.NewRecorder()
@@ -120,12 +124,12 @@ func TestAdministrationAuditIsNotAvailable(t *testing.T) {
 
 func TestSystemSkillsUsePlatformAdministrationGuard(t *testing.T) {
 	session := platformsession.Session{UserUUID: "stable-account", VerifiedEmail: "admin@example.com", AuthenticationMethod: "email_code_v1"}
-	h := NewHandler(New(nil, nil), func(*http.Request) (platformsession.Session, error) { return session, nil }, true)
+	h := NewHandler(testService(), func(*http.Request) (platformsession.Session, error) { return session, nil }, true)
 	verifications := 0
-	granted := true
-	h.verify = func(context.Context, string) (db.PlatformAdminAccount, error) {
+	allowed := true
+	h.verify = func(context.Context, string, string) (db.PlatformAdminAccount, error) {
 		verifications++
-		if !granted {
+		if !allowed {
 			return db.PlatformAdminAccount{}, ErrDenied
 		}
 		return db.PlatformAdminAccount{UUID: session.UserUUID}, nil
@@ -142,14 +146,14 @@ func TestSystemSkillsUsePlatformAdministrationGuard(t *testing.T) {
 	routes := h.Routes(child)
 	for _, tc := range []struct {
 		csrf    bool
-		granted bool
+		allowed bool
 		status  int
 	}{
 		{false, true, 403},
 		{true, false, 403},
 		{true, true, 204},
 	} {
-		granted = tc.granted
+		allowed = tc.allowed
 		called = false
 		verifications = 0
 		request := httptest.NewRequest(http.MethodPost, "/skills/", nil)
@@ -163,7 +167,7 @@ func TestSystemSkillsUsePlatformAdministrationGuard(t *testing.T) {
 			t.Fatalf("authorization calls=%d want=1", verifications)
 		}
 		if response.Code != tc.status || called != (tc.status == 204) {
-			t.Fatalf("csrf=%v granted=%v status=%d child called=%v", tc.csrf, tc.granted, response.Code, called)
+			t.Fatalf("csrf=%v allowed=%v status=%d child called=%v", tc.csrf, tc.allowed, response.Code, called)
 		}
 	}
 }

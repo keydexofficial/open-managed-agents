@@ -2,8 +2,9 @@ package platformadmin
 
 import (
 	"errors"
-	"github.com/superduck-ai/open-managed-agents/internal/db"
 	"net/http"
+
+	"github.com/superduck-ai/open-managed-agents/internal/db"
 )
 
 type Error struct {
@@ -15,17 +16,10 @@ type Error struct {
 func (e *Error) Error() string { return e.Message }
 
 var (
-	ErrRateLimited               = &Error{http.StatusTooManyRequests, "rate_limited", "查询过于频繁，请稍后重试"}
 	ErrDenied                    = &Error{http.StatusForbidden, "platform_access_denied", "仅超级管理员可访问管理后台"}
 	ErrUnauthenticated           = &Error{http.StatusUnauthorized, "unauthenticated", "请先登录"}
 	ErrVerifiedLogin             = &Error{http.StatusForbidden, "verified_login_required", "请使用真实邮箱验证码重新登录"}
 	ErrCSRF                      = &Error{http.StatusForbidden, "invalid_csrf", "请求验证失败，请刷新页面"}
-	ErrLastAdmin                 = &Error{http.StatusConflict, "last_platform_admin", "必须保留至少一位超级管理员"}
-	ErrLastOrganizationAdmin     = &Error{http.StatusConflict, "last_organization_admin", "必须保留至少一位组织管理员"}
-	ErrVersion                   = &Error{http.StatusConflict, "version_conflict", "组织信息已变更，请刷新后重试"}
-	ErrIdempotency               = &Error{http.StatusConflict, "idempotency_conflict", "相同幂等键不能用于不同的创建请求"}
-	ErrMemberExists              = &Error{http.StatusConflict, "member_already_exists", "该账号已是组织成员，请直接修改其角色"}
-	ErrState                     = &Error{http.StatusConflict, "state_conflict", "当前状态不允许此操作"}
 	ErrOAuthProviderVersion      = &Error{http.StatusConflict, "oauth_provider_version_conflict", "OAuth 服务方已变更，请刷新后重试"}
 	ErrOAuthProviderUnavailable  = &Error{http.StatusServiceUnavailable, "platform_oauth_provider_unavailable", "OAuth 客户端解密服务暂不可用"}
 	ErrOAuthProviderNameConflict = &Error{http.StatusConflict, "oauth_provider_name_conflict", "OAuth 客户端名称已存在"}

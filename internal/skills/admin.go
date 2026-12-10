@@ -97,8 +97,7 @@ func systemSkillDTO(s db.SystemSkill) systemSkillResponse {
 }
 
 func (h *Handler) deleteSystemSkill(w http.ResponseWriter, r *http.Request) error {
-	principal, _ := auth.PrincipalFromContext(r.Context())
-	if err := h.withSystemSkillWrite(r.Context(), principal.UserUUID, func(tx *db.PlatformAdminTx) error {
+	if err := h.withSystemSkillWrite(r.Context(), func(tx *db.PlatformAdminTx) error {
 		_, err := tx.ChangeSystemSkill(r.Context(), db.SystemSkillChange{SkillID: chi.URLParam(r, "skill_id"), Action: "delete"})
 		return err
 	}); err != nil {
@@ -170,9 +169,8 @@ func (h *Handler) changeSystemSkill(w http.ResponseWriter, r *http.Request) erro
 	if input.Action != "list" && input.Action != "unlist" {
 		return systemInvalid("操作类型无效")
 	}
-	principal, _ := auth.PrincipalFromContext(r.Context())
 	var result db.SystemSkill
-	err := h.withSystemSkillWrite(r.Context(), principal.UserUUID, func(tx *db.PlatformAdminTx) error {
+	err := h.withSystemSkillWrite(r.Context(), func(tx *db.PlatformAdminTx) error {
 		var err error
 		result, err = tx.ChangeSystemSkill(r.Context(), db.SystemSkillChange{SkillID: chi.URLParam(r, "skill_id"), Action: input.Action})
 		return err
@@ -265,8 +263,7 @@ func (h *Handler) importSystemPackage(w http.ResponseWriter, r *http.Request) er
 	}
 	var skill db.SystemSkill
 	duplicate := false
-	principal, _ := auth.PrincipalFromContext(r.Context())
-	err = h.withSystemSkillWrite(r.Context(), principal.UserUUID, func(tx *db.PlatformAdminTx) error {
+	err = h.withSystemSkillWrite(r.Context(), func(tx *db.PlatformAdminTx) error {
 		var err error
 		skill, duplicate, err = tx.ImportSystemSkill(r.Context(), input)
 		return err
@@ -327,17 +324,8 @@ func systemImportInput(r *http.Request, pkg skillPackage) (db.SystemSkillImport,
 	return db.SystemSkillImport{Skill: db.SystemSkill{UUID: uuid.NewV4().String(), ExternalID: skillID, DisplayTitle: title, IconKey: iconKey}, Version: db.SystemSkillVersion{UUID: uuid.NewV4().String(), Version: "auto-" + uuid.New().String(), Name: pkg.Name, Description: pkg.Description, Directory: pkg.Directory, SizeBytes: pkg.Size, SHA256: pkg.SHA256, CreatedAt: time.Now().UTC()}}, nil
 }
 
-func (h *Handler) withSystemSkillWrite(ctx context.Context, actor string, write func(*db.PlatformAdminTx) error) error {
-	return h.db.WithPlatformAdminTx(ctx, func(tx *db.PlatformAdminTx) error {
-		granted, err := tx.LockGrant(ctx, actor)
-		if errors.Is(err, db.ErrNotFound) || (err == nil && !granted) {
-			return errSystemSkillDenied
-		}
-		if err != nil {
-			return err
-		}
-		return write(tx)
-	})
+func (h *Handler) withSystemSkillWrite(ctx context.Context, write func(*db.PlatformAdminTx) error) error {
+	return h.db.WithPlatformAdminTx(ctx, write)
 }
 
 func (h *Handler) changeSystemIcon(w http.ResponseWriter, r *http.Request) error {
@@ -351,9 +339,8 @@ func (h *Handler) changeSystemIcon(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	principal, _ := auth.PrincipalFromContext(r.Context())
 	var skill db.SystemSkill
-	err = h.withSystemSkillWrite(r.Context(), principal.UserUUID, func(tx *db.PlatformAdminTx) error {
+	err = h.withSystemSkillWrite(r.Context(), func(tx *db.PlatformAdminTx) error {
 		var err error
 		skill, err = tx.ChangeSystemSkill(r.Context(), db.SystemSkillChange{SkillID: chi.URLParam(r, "skill_id"), Action: "set_icon", IconKey: key})
 		return err

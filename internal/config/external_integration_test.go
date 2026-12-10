@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func validExternalIntegration() ExternalIntegrationConfig {
 	cfg := ExternalIntegrationConfig{
@@ -63,5 +66,32 @@ func TestValidateExternalIntegrationRejectsNonPositiveTTL(t *testing.T) {
 	cfg.SessionTTL = 0
 	if err := validateExternalIntegration(EnvironmentProd, cfg); err == nil {
 		t.Fatal("non-positive session ttl was accepted")
+	}
+}
+
+func TestNormalizeExternalIntegrationAdminEmails(t *testing.T) {
+	t.Setenv("ADMIN_EMAILS", "env@example.com")
+	cfg := ExternalIntegrationConfig{AdminEmails: []string{" Ops@Example.com ", "ops@example.com", ""}}
+	normalizeExternalIntegration(&cfg)
+	if want := []string{"ops@example.com"}; !slices.Equal(cfg.AdminEmails, want) {
+		t.Fatalf("admin emails = %v, want %v", cfg.AdminEmails, want)
+	}
+}
+
+func TestNormalizeExternalIntegrationAdminEmailsFallsBackToEnv(t *testing.T) {
+	t.Setenv("ADMIN_EMAILS", " First@Example.com, second@example.com ,, ")
+	cfg := ExternalIntegrationConfig{}
+	normalizeExternalIntegration(&cfg)
+	if want := []string{"first@example.com", "second@example.com"}; !slices.Equal(cfg.AdminEmails, want) {
+		t.Fatalf("admin emails = %v, want %v", cfg.AdminEmails, want)
+	}
+}
+
+func TestValidatePlatformAdminEmailsRejectsInvalidAddress(t *testing.T) {
+	if err := validatePlatformAdminEmails([]string{"not-an-email"}); err == nil {
+		t.Fatal("invalid admin email was accepted")
+	}
+	if err := validatePlatformAdminEmails([]string{"ops@example.com"}); err != nil {
+		t.Fatal(err)
 	}
 }

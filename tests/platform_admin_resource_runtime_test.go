@@ -16,11 +16,11 @@ import (
 
 	"github.com/riverqueue/river"
 	"github.com/superduck-ai/open-managed-agents/internal/auth"
+	"github.com/superduck-ai/open-managed-agents/internal/config"
 	"github.com/superduck-ai/open-managed-agents/internal/db"
 	"github.com/superduck-ai/open-managed-agents/internal/deploymentjobs"
 	"github.com/superduck-ai/open-managed-agents/internal/filestore"
 	"github.com/superduck-ai/open-managed-agents/internal/platform"
-	"github.com/superduck-ai/open-managed-agents/internal/platformadmin"
 	"github.com/superduck-ai/open-managed-agents/internal/vaults"
 )
 
@@ -31,31 +31,36 @@ type platformResourceFixture struct {
 
 func newPlatformResourceFixture(t *testing.T) platformResourceFixture {
 	t.Helper()
-	app := newPayloadIntegrationApp(t, newFakeStore("platform-admin-runtime"))
-	cookies := app.platformLoginCookies(t, "operator@example.com")
+	operatorEmail := "operator@example.com"
+	app := newPayloadIntegrationAppWithConfig(t, newFakeStore("platform-admin-runtime"), func(cfg *config.Config) {
+		cfg.ExternalIntegration.AdminEmails = []string{operatorEmail}
+	})
+	cookies := app.platformLoginCookies(t, operatorEmail)
 	login, err := app.sessions.Get(t.Context(), responseCookie(cookies, "sessionKey").Value)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ownerCookies := app.platformLoginCookies(t, "organization-owner@example.com")
-	owner, err := app.sessions.Get(t.Context(), responseCookie(ownerCookies, "sessionKey").Value)
+	var orgUUID string
+	if err := app.db.WithPlatformAuthTx(t.Context(), func(tx db.PlatformAuthTxStore) error {
+		org, err := tx.InsertOrganization(t.Context(), db.PlatformAuthOrganizationInput{Name: "目标组织"})
+		if err != nil {
+			return err
+		}
+		orgUUID = org.UUID
+		if _, err := tx.InsertUser(t.Context(), db.PlatformAuthUserInput{UUID: uuid.NewV4().String(), ExternalID: "user_owner", OrganizationUUID: org.UUID, Email: "organization-owner@example.com", Name: "Organization Owner", Role: "admin"}); err != nil {
+			return err
+		}
+		_, err = tx.InsertWorkspace(t.Context(), db.PlatformAuthWorkspaceInput{UUID: uuid.NewV4().String(), ExternalID: "default", OrganizationUUID: org.UUID, Name: "Default"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := app.db.GetAdminWorkspace(t.Context(), orgUUID, "default")
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := platformadmin.New(app.db, nil)
-	if err := service.SetAdministrator(t.Context(), login.UserUUID, "回归测试", "", true); err != nil {
-		t.Fatal(err)
-	}
-	org, _, err := service.CreateOrganization(t.Context(), platformadmin.Actor{AccountUUID: login.UserUUID}, platformadmin.CreateOrganization{Name: "目标组织", AdminAccountUUIDs: []string{owner.UserUUID}}, "resource-runtime")
-	if err != nil {
-		t.Fatal(err)
-	}
-	workspace, err := app.db.GetAdminWorkspace(t.Context(), org.UUID, "default")
-	if err != nil {
-		t.Fatal(err)
-	}
-	seedTestLLMProviderForWorkspace(t, app, org.UUID, workspace.UUID, "测试模型", "https://llm.example.com", "test-provider", "claude-opus-4-6")
-	return platformResourceFixture{keylessPlatformFixture: keylessPlatformFixture{app: app, cookies: cookies, workspace: workspace, login: login, email: "operator@example.com"}}
+	seedTestLLMProviderForWorkspace(t, app, orgUUID, workspace.UUID, "测试模型", "https://llm.example.com", "test-provider", "claude-opus-4-6")
+	return platformResourceFixture{keylessPlatformFixture: keylessPlatformFixture{app: app, cookies: cookies, workspace: workspace, login: login, email: operatorEmail}}
 }
 
 func (f platformResourceFixture) call(t *testing.T, method, path string, body io.Reader, contentType string, status int) []byte {

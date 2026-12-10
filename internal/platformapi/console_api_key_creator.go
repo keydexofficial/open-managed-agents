@@ -9,7 +9,6 @@ import (
 )
 
 type consoleAPIKeyCreatorStore interface {
-	GetPlatformAdminAccount(context.Context, string) (db.PlatformAdminAccount, error)
 	GetActivePlatformUserByEmail(context.Context, string, string) (db.AdminUser, error)
 }
 
@@ -26,11 +25,10 @@ func ResolveConsoleAPIKeyCreator(ctx context.Context, store OrganizationStore, p
 	if !ok {
 		return nil, errConsoleAPIKeyCreatorUnavailable
 	}
-	account, err := resolver.GetPlatformAdminAccount(ctx, principal.AccountUUID)
-	if err != nil {
-		return nil, err
+	if principal.AccountEmail == "" {
+		return nil, nil
 	}
-	member, err := resolver.GetActivePlatformUserByEmail(ctx, principal.OrganizationUUID, account.Email)
+	member, err := resolver.GetActivePlatformUserByEmail(ctx, principal.OrganizationUUID, principal.AccountEmail)
 	if errors.Is(err, db.ErrNotFound) {
 		return nil, nil
 	}

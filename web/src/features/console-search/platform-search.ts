@@ -1,4 +1,4 @@
-import { Blocks, Building2, KeyRound, ShieldCheck } from 'lucide-react';
+import { Blocks, Building2, KeyRound } from 'lucide-react';
 import type { PlatformAdminClient } from '../../shared/api/platform-admin';
 import type { I18nContextValue } from '../../shared/i18n/context';
 import type { Organization, Page } from '../platform-admin/types';
@@ -20,13 +20,6 @@ export function platformNavigationSearchRecords(permissions: string[], msg: I18n
       label: 'Organizations',
       icon: Building2,
       permission: 'platform:organizations:read',
-    },
-    {
-      href: '/platform-admin/administrators',
-      labelId: 'platformAdmin.superAdministrators',
-      label: 'Super administrators',
-      icon: ShieldCheck,
-      permission: 'platform:administrators:manage',
     },
     {
       href: '/platform-admin/skills',

@@ -76,6 +76,7 @@ sequenceDiagram
 ```yaml
 external_integration:
   enabled: true
+  admin_emails: [] # 为空时回退环境变量 ADMIN_EMAILS，与 LangRouter 共用
   issuer: langrouter
   api_base_url: https://api.langrouter.ai
   gateway_base_url: https://api.langrouter.ai
@@ -89,6 +90,7 @@ external_integration:
 ```
 
 - `api_base_url` 和 `gateway_base_url` 必须是 origin，不能带路径。
+- `admin_emails` 是 OMA 平台超管 allowlist，镜像 LangRouter `ADMIN_EMAILS`；列表为空时读取同名环境变量（逗号分隔）。平台后台仍要求邮箱验证码会话（`VerifiedLogin()`），LangRouter SSO 会话暂不直接放行。`platform_admins` 表已由 `00168_drop_platform_admins.sql` 删除。
 - OMA `Migrate` 先创建 `oma` schema；连接默认使用 `search_path=oma,public`，因此兼容视图、OMA 表和共享表可以在同一数据库中并存。部署顺序：先运行 LangRouter Drizzle migrations（包含 `add_oma_uuids`），再运行 OMA goose baseline。
 - 共享表由 LangRouter 管理；OMA 不执行全局外键清理。
 

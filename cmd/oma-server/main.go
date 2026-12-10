@@ -30,11 +30,9 @@ import (
 	"github.com/superduck-ai/open-managed-agents/internal/filestore"
 	"github.com/superduck-ai/open-managed-agents/internal/httpapi"
 	"github.com/superduck-ai/open-managed-agents/internal/identities"
-	"github.com/superduck-ai/open-managed-agents/internal/invitations"
 	"github.com/superduck-ai/open-managed-agents/internal/listeners"
 	"github.com/superduck-ai/open-managed-agents/internal/logging"
 	"github.com/superduck-ai/open-managed-agents/internal/natsclient"
-	"github.com/superduck-ai/open-managed-agents/internal/platformadmin"
 	"github.com/superduck-ai/open-managed-agents/internal/platformauth"
 	"github.com/superduck-ai/open-managed-agents/internal/platformsession"
 	"github.com/superduck-ai/open-managed-agents/internal/porttunnel"
@@ -216,7 +214,7 @@ func run(bootstrap *slog.Logger) (err error) {
 	}
 	defer stopTelemetryWorker()
 	workers := river.NewWorkers()
-	queues := jobQueues(workers, database, cfg, logger, platformAuthProvider.VerifiedLoginEnabled())
+	queues := jobQueues()
 	prebuilds := environments.NewPrebuilds(database, cfg, logger.With("component", "environment_prebuild"))
 	prebuilds.Register(workers)
 	deploymentStore := deployments.NewStore(database, logger.With("component", "deployments")).
@@ -333,8 +331,8 @@ func configurePeriodicJobs(ctx context.Context, client *river.Client[*sql.Tx], j
 	return nil
 }
 
-func jobQueues(workers *river.Workers, database *db.DB, cfg config.Config, logger *slog.Logger, invitationsEnabled bool) map[string]river.QueueConfig {
-	queues := map[string]river.QueueConfig{
+func jobQueues() map[string]river.QueueConfig {
+	return map[string]river.QueueConfig{
 		environments.PrebuildQueue:         {MaxWorkers: 4},
 		deploymentjobs.Queue:               {MaxWorkers: 10},
 		environments.SandboxLifecycleQueue: {MaxWorkers: 4},
@@ -343,11 +341,6 @@ func jobQueues(workers *river.Workers, database *db.DB, cfg config.Config, logge
 		identities.CleanupQueue:            {MaxWorkers: 2},
 		sessions.TitleQueue:                {MaxWorkers: 2},
 	}
-	if invitationsEnabled {
-		queues[platformadmin.DeliveryQueue] = river.QueueConfig{MaxWorkers: 4}
-		platformadmin.RegisterDeliveryWorker(workers, database, invitations.NewMailer(cfg.Auth, database, logger.With("component", "platform_invitation_mail")))
-	}
-	return queues
 }
 
 func serveHTTP(ctx context.Context, server *http.Server, logger *slog.Logger, stopChannels func()) error {

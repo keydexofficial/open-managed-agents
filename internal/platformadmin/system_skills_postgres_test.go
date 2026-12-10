@@ -67,8 +67,8 @@ type systemSkillTestResource struct {
 
 func TestSystemSkillsAdministrationPostgres(t *testing.T) {
 	database := administrationDatabase(t)
-	service := New(database, nil)
 	actor, backup := uuid.NewV4().String(), uuid.NewV4().String()
+	service := New(database, []string{actor + "@example.com", backup + "@example.com"}, nil)
 	if err := database.WithPlatformAuthTx(t.Context(), func(tx db.PlatformAuthTxStore) error {
 		org, err := tx.InsertOrganization(t.Context(), db.PlatformAuthOrganizationInput{Name: "System skills fixture"})
 		if err != nil {
@@ -82,11 +82,6 @@ func TestSystemSkillsAdministrationPostgres(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
-	}
-	for _, id := range []string{actor, backup} {
-		if err := service.SetAdministrator(t.Context(), id, "fixture operator", "", true); err != nil {
-			t.Fatal(err)
-		}
 	}
 	store := &systemSkillTestStore{objects: make(map[string][]byte)}
 	handler := skills.NewHandler(database, store, nil)
@@ -359,20 +354,4 @@ func TestSystemSkillsAdministrationPostgres(t *testing.T) {
 	if store.count() != beforeDelete {
 		t.Fatal("catalog deletion removed historical archive")
 	}
-	if err := service.SetAdministrator(t.Context(), actor, "fixture operator", "", false); err != nil {
-		t.Fatal(err)
-	}
-	requireStatus(send("GET", "/skills/", nil, "", false), 403)
-	staleAuthorization := NewHandler(service, func(*http.Request) (platformsession.Session, error) {
-		return platformsession.Session{UserUUID: actor, VerifiedEmail: actor + "@example.com", AuthenticationMethod: "email_code_v1"}, nil
-	}, true)
-	staleAuthorization.verify = func(context.Context, string) (db.PlatformAdminAccount, error) {
-		return db.PlatformAdminAccount{UUID: actor, Granted: true}, nil
-	}
-	request := httptest.NewRequest("POST", "/skills/fixture-system-skill/actions", bytes.NewBufferString(`{"action":"unlist"}`))
-	request.AddCookie(&http.Cookie{Name: "sessionKey", Value: actor})
-	request.Header.Set("X-CSRF-Token", auth.PlatformCSRFToken(actor))
-	response := httptest.NewRecorder()
-	staleAuthorization.Routes(handler.AdminRoutes()).ServeHTTP(response, request)
-	requireStatus(response, 403)
 }

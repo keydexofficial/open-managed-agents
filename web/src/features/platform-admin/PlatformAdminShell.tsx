@@ -4,15 +4,13 @@ import { ConsoleTopbar } from '../console-topbar/ConsoleTopbar';
 import { useResponsiveSidebar } from '../../shared/hooks/use-responsive-sidebar';
 import '../../shared/ui/console-navigation.css';
 import { ArrowLeft, Blocks, Building2, KeyRound, Shield, ShieldCheck } from 'lucide-react';
-import { Link, Outlet, useLocation, useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { organizationSection, organizationSections } from './organizationNavigation';
+import { Link, Outlet, useLocation, useNavigate, useParams } from '@tanstack/react-router';
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -50,14 +48,11 @@ function AdminSidebar({ email }: { email: string }) {
   const { setOpenMobile, state, isMobile } = useSidebar();
   const collapsed = state === 'collapsed' && !isMobile;
   const { organizationUuid } = useParams({ strict: false });
-  const search = useSearch({ strict: false });
-  const administratorsActive = useLocation().pathname === '/platform-admin/administrators';
   const skillsActive = useLocation().pathname === '/platform-admin/skills';
   const oauthActive = useLocation().pathname === '/platform-admin/oauth';
   const organizationsLabel = organizationUuid
     ? msg('platformAdmin.backToOrganizations', 'Back to organizations')
     : msg('platformAdmin.organizations', 'Organizations');
-  const view = organizationSection(search.view);
   const closeMenu = () => setOpenMobile(false);
   return (
     <Sidebar collapsible="icon">
@@ -74,17 +69,13 @@ function AdminSidebar({ email }: { email: string }) {
                   <SidebarMenuButton
                     tooltip={organizationsLabel}
                     aria-label={organizationsLabel}
-                    isActive={!organizationUuid && !administratorsActive && !skillsActive && !oauthActive}
+                    isActive={!organizationUuid && !skillsActive && !oauthActive}
                     render={
                       <Link
                         to="/platform-admin"
                         activeOptions={{ exact: true }}
                         onClick={closeMenu}
-                        aria-current={
-                          !organizationUuid && !administratorsActive && !skillsActive && !oauthActive
-                            ? 'page'
-                            : undefined
-                        }
+                        aria-current={!organizationUuid && !skillsActive && !oauthActive ? 'page' : undefined}
                       />
                     }
                   >
@@ -94,25 +85,6 @@ function AdminSidebar({ email }: { email: string }) {
                 </SidebarMenuItem>
                 {!organizationUuid && (
                   <>
-                    <SidebarMenuItem>
-                      <SidebarMenuButton
-                        tooltip={msg('platformAdmin.superAdministrators', 'Super administrators')}
-                        aria-label={msg('platformAdmin.superAdministrators', 'Super administrators')}
-                        isActive={administratorsActive}
-                        render={
-                          <Link
-                            to="/platform-admin/administrators"
-                            onClick={closeMenu}
-                            aria-current={administratorsActive ? 'page' : undefined}
-                          />
-                        }
-                      >
-                        <ShieldCheck aria-hidden />
-                        <span className="truncate group-data-[collapsible=icon]:hidden">
-                          {msg('platformAdmin.superAdministrators', 'Super administrators')}
-                        </span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
                     <SidebarMenuItem>
                       <SidebarMenuButton
                         tooltip={msg('systemSkills.title', 'System skills')}
@@ -157,49 +129,6 @@ function AdminSidebar({ email }: { email: string }) {
             </nav>
           </SidebarGroupContent>
         </SidebarGroup>
-        {organizationUuid && (
-          <SidebarGroup className="mt-2 p-0">
-            <SidebarGroupLabel className="console-navigation-section-label">
-              {msg('platformAdmin.currentOrganization', 'Current organization')}
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <nav
-                data-sidebar-navigation="platform"
-                aria-label={msg('platformAdmin.organizationNavigation', 'Organization navigation')}
-              >
-                <SidebarMenu>
-                  {organizationSections.map((section) => {
-                    const Icon = section.icon;
-                    const active = view === section.value;
-                    return (
-                      <SidebarMenuItem key={section.value}>
-                        <SidebarMenuButton
-                          tooltip={msg(section.labelId, section.label)}
-                          aria-label={msg(section.labelId, section.label)}
-                          isActive={active}
-                          render={
-                            <Link
-                              to="/platform-admin/organizations/$organizationUuid"
-                              params={{ organizationUuid }}
-                              search={{ view: section.value }}
-                              onClick={closeMenu}
-                              aria-current={active ? 'page' : undefined}
-                            />
-                          }
-                        >
-                          <Icon aria-hidden />
-                          <span className="truncate group-data-[collapsible=icon]:hidden">
-                            {msg(section.labelId, section.label)}
-                          </span>
-                        </SidebarMenuButton>
-                      </SidebarMenuItem>
-                    );
-                  })}
-                </SidebarMenu>
-              </nav>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        )}
       </SidebarContent>
       <SidebarFooter className="mt-auto px-2 py-2">
         <SidebarMenu data-console-footer-links>
